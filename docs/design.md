@@ -43,6 +43,14 @@ Static site, Three.js vendored, ES modules, no build step. Models and textures a
 scripts in `tools/blender` (Blender 5.2, headless) with CC0 Poly Haven scans as source material.
 Target 60 fps at 1080p on a recent laptop; quality scales down automatically.
 
+**Building skins** (`src/skins.js`): each building wears one of five scanned walls (plaster, brick, glazed tile, metal panel, precast concrete) in its own
+paint, with its own window tint. Low blocks lean to plaster, brick and tile; towers to panel and concrete. Paint goes over the modelled light and dark
+parts, so trims still show. Tile and metal shine; the bumps fade out past 300 m. Low blocks also get floor bands and lit shops at street level.
+The same seed always gives the same colours. Tuning: `SKINS`, `GLASS`.
+
+**Adverts** (`src/ads.js`): video walls on towers, billboards on roofs and walls, neon signs over the streets, 32 designs for made-up companies.
+They are placed only on flat, visible faces, brighten at dusk, and fall with their building. All of them are one draw call. Tuning: `ADS`.
+
 **Thruster flames** (`src/flame.js`): ragged tongues of fire, yellow while cruising and blue on boost, that bend back with the wind of flying.
 Small while cruising, several times longer and wider on boost, with a burst on the first kick. Tuning: `FLAME`.
 

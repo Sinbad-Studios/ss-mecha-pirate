@@ -16,6 +16,7 @@ Every page load builds a new city. Add `?seed=123` to get the same one each time
   `kraken.js` the second boss: rig, attacks, severed tentacles (`ROUNDS`, `RAYS`, `GRAB` tuning tables).
   `sight.js` line of sight for the grapple.
   `dusk.js` time of day: the sun sinks from round to round (`DUSK` and `LOOK` tuning tables).
+  `skins.js` what the buildings are made of and their colours (`SKINS`, `GLASS` tuning tables), `ads.js` billboards and signs (`ADS` tuning table; the adverts are lists at the top).
   `metal.js` the mech's metal and what it reflects (`METAL` tuning table).
   `flame.js` the mech's thruster flames (`FLAME` tuning table).
   `hide.js` Gravemaw's rock, hide, lava and glass spikes (`HIDE` tuning table).
@@ -23,6 +24,7 @@ Every page load builds a new city. Add `?seed=123` to get the same one each time
 - `assets/audio/` recorded hits; every other sound is synthesised in `audio.js`. Original recordings (`*.wav`) stay out of the repo.
 - `assets/` packed models and textures. `lib/three.js` bundled Three.js. No build step.
 - `tools/blender/` scripts that build the models (Blender 5.2, headless); `tools/pack.mjs` compresses the results.
+- `tools/skins.mjs` packs the wall scans into `assets/tex/skins.webp`.
 - `tools/titan-ao.mjs` measures Gravemaw's creases into `assets/titan_ao.bin`. Rerun it after rebuilding `titan.glb`: `node tools/titan-ao.mjs`.
 - `tools/check-layout.mjs` checks many seeds for overlaps and buildings on roads or in water: `node tools/check-layout.mjs 300`.
 - `CREDITS.md` asset sources and licences. `docs/design.md` the design.

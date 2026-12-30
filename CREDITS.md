@@ -24,6 +24,7 @@ Changes: tentacles straightened, lengthened, copied and given bones; surface smo
 
 ## Sky and surface scans: Poly Haven (polyhaven.com), CC0
 belfast_sunset_puresky, asphalt_02, rock_face_03, concrete_debris, concrete_wall_006
+Building walls (`assets/tex/skins.webp`): painted_plaster_wall, large_red_bricks, long_white_tiles, concrete_tile_facade, concrete_panels
 
 ## Sound: Mixkit (mixkit.co)
 Arm hit (`assets/audio/arm-hit.m4a`) mixes "Explosion hit" (1704) and "Body impact falling into the sand" (2498)
@@ -36,4 +37,4 @@ Orbitron, Oxanium
 ## Code: MIT
 three.js r188 (bundled in lib/three.js), meshoptimizer decoder
 
-The mech, news helicopter, titan spires, wardstones, smoke and explosion sheets, all other sound and all other code are original to this project.
+The adverts and shop signs are for made-up companies. They, the mech, news helicopter, titan spires, wardstones, smoke and explosion sheets, all other sound and all other code are original to this project.

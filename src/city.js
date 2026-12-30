@@ -4,43 +4,54 @@ import * as T from '../lib/three.js';
 import { SUN } from './engine.js';
 import { V, clamp, rnd } from './util.js';
 import { makeLayout, roadDist, inside, PLAN } from './layout.js';
+import { dice, dress, greyOf, SKIN_GLSL } from './skins.js';
+import { Ads } from './ads.js';
 const CRATER = PLAN.crater, CK = CRATER / 235, IDN = 1408, IDW = PLAN.cityR * 2 + 740; // road lookup texture: size in texels, width in metres
 const U = v => ({ value: v });
 
-const BLD_VERT = `attribute vec4 aSeed;varying vec3 vL,vLN;varying vec4 vSeed;varying vec2 vCls;varying vec3 vSc;`;
+const BLD_VERT = `attribute vec4 aSeed,aCol,aGls;varying vec4 vCol,vGls;varying vec3 vL,vLN;varying vec4 vSeed;varying vec2 vCls;varying vec3 vSc;`;
 const BLD_FRAG = `varying vec3 vL,vLN;varying vec4 vSeed;varying vec2 vCls;varying vec3 vSc;uniform sampler2D tCon;uniform float uTime;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-vec4 gInfo;vec3 gEmit;float gAO,gCls,gRgh;`;
+vec4 gInfo;vec3 gEmit;float gAO,gCls,gRgh;${SKIN_GLSL}`;
 function buildingMaterial(tex, far, near) {
   const m = new T.MeshStandardMaterial({ vertexColors: !far, map: far ? far.c : null, normalMap: far ? far.n : null, roughness: 1, metalness: 1 });
   m.onBeforeCompile = s => {
-    s.uniforms.tCon = U(tex.concrete_d); s.uniforms.uTime = near;
+    s.uniforms.tCon = U(tex.concrete_d); s.uniforms.tSkin = U(tex.skins); s.uniforms.uTime = near;
     s.vertexShader = BLD_VERT + '\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vSc=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));vL=position*vSc;vLN=normal;vSeed=aSeed;vCls=uv;`);
+      vSc=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));vL=position*vSc;vLN=normal;vSeed=aSeed;vCls=uv;vCol=aCol;vGls=aGls;`);
     s.fragmentShader = BLD_FRAG + '\n' + s.fragmentShader
       .replace('#include <map_fragment>', far ? `vec4 tc=texture2D(map,vMapUv);vec3 nt=texture2D(normalMap,vNormalMapUv).xyz;gCls=nt.z*2.;diffuseColor.rgb=tc.rgb;gAO=1.;` : `gCls=vCls.x;gAO=1.;`)
       .replace('#include <color_fragment>', `${far ? '' : 'diffuseColor.rgb*=vColor.rgb;gAO=vColor.a;'}
         gEmit=vec3(0.);gRgh=.82;float met=0.;vec3 an=abs(vLN);bool roof=an.y>.7;
         vec2 f=an.x>an.z?vec2(vL.z,vL.y):vec2(vL.x,vL.y);if(roof)f=vL.xz;
-        float dt=dot(texture2D(tCon,f*.11).rgb,vec3(.333));float dt2=dot(texture2D(tCon,f*.013+vSeed.xy).rgb,vec3(.333));
+        int lay=int(vCol.w+.5);gF=f/SZ[lay];gSkin=texture(tSkin,vec3(gF.x,-gF.y,vCol.w)).xyz;float dt=gSkin.z*2.;gBump=BM[lay]*(1.-smoothstep(90.,300.,length(vViewPosition)));float dt2=dot(texture2D(tCon,f*.013+vSeed.xy).rgb,vec3(.333));
         float glass=step(.6,gCls)*step(gCls,1.4);
+        /* paint over the grey the walls were modelled in, keeping their light and dark parts */
+        float lum=dot(diffuseColor.rgb,vec3(.3,.59,.11))*vGls.w;vec3 paint=vCol.rgb*clamp(mix(1.,lum,.75),.45,1.6);if(roof)paint=mix(paint,vec3(.17,.165,.16),.75);
+        diffuseColor.rgb=mix(paint,diffuseColor.rgb,glass);if(glass<.5&&!roof){met=MT[lay];gRgh=RG[lay];}
         if(gCls>2.5){ // procedural facade for the low-rise fabric
           vec2 cell=vec2(2.6+vSeed.x*1.6,3.3);vec2 g=f/cell;vec2 fr=fract(g);float w=step(.16+vSeed.y*.16,fr.x)*step(fr.x,.84-vSeed.x*.1)*step(.24,fr.y)*step(fr.y,.8);
           float aa=max(fwidth(g.x),fwidth(g.y));w=mix(w,.42,smoothstep(.25,.9,aa));glass=roof?0.:w*step(3.6,vL.y)*step(vL.y,vSc.y-1.8);
+          
+          if(!roof){/* bands under the windows, a shadow under each lintel, then shops along the pavement */
+            float up=step(3.6,vL.y)*(1.-smoothstep(.25,.9,aa));float band=step(.5,vSeed.w)*(1.-step(.2,fr.y))*up;diffuseColor.rgb*=mix(vec3(1.),vSeed.x<.5?vec3(1.45):vec3(.55),band);diffuseColor.rgb*=1.-.45*smoothstep(.7,.8,fr.y)*step(fr.y,.86)*(1.-w)*up;
+            if(vL.y<4.7&&vSc.y>9.){vec2 s=vec2(f.x/6.4,vL.y);float id=h21(vec2(floor(s.x),an.x>an.z?3.:7.)+vSeed.xy*37.),sx=abs(fract(s.x)-.5);vec3 hue=clamp(abs(fract(id*7.+vec3(0.,.667,.333))*6.-3.)-1.,0.,1.);float sign_=step(3.5,s.y)*step(sx,.46),win=step(.5,s.y)*step(s.y,3.2)*step(sx,.43);
+              diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.5),hue,.7)*.5,sign_);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.03),win);float open_=step(.35,id);gEmit+=open_*(sign_*mix(mix(vec3(.8),hue,.75)*.4,vec3(1.1,1.05,.95),step(abs(s.y-4.1),.24)*step(sx,.14+.24*fract(id*13.))*step(.2,fract(f.x*2.6))*step(.18,h21(vec2(floor(f.x*2.6),id)))*(1.-smoothstep(.3,.9,fwidth(f.x)*2.6)))+win*mix(vec3(1.,.62,.3),vec3(.8,.9,1.),step(.7,id))*.5*smoothstep(.2,3.4,s.y)*(1.-.8*step(.93,fract(f.x*.9))));met=0.;}}
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.02),glass);if(!roof&&vL.y<3.6)glass=.0;}
-        else if(gCls>1.5){met=.75*step(1.5,gCls);gRgh=.42;}
-        if(glass<.99)diffuseColor.rgb*=mix(1.,(.55+dt*1.15)*(.7+dt2*.85),1.-met)*mix(1.,.82+.36*vSeed.w,1.);
+        else if(gCls>1.5){met=.75;gRgh=.38;}
+        if(glass<.99)diffuseColor.rgb*=(mix(.25,1.,1.-met*.6)*dt*(.72+dt2*.85)+met*.45)*mix(1.,.82+.36*vSeed.w,1.);
         diffuseColor.rgb*=1.-.35*smoothstep(30.,0.,vL.y)*(1.-glass);
         vec2 pane=floor(f/vec2(1.55,3.4));float hp=h21(pane+vSeed.xy*91.);
         float fade=1.-smoothstep(.4,1.4,max(fwidth(f.x)/1.55,fwidth(f.y)/3.4));
         vec2 pf=fract(f/vec2(1.55,3.4));float mul=max(1.-smoothstep(.03,.07,min(pf.x,1.-pf.x)),1.-smoothstep(.015,.05,min(pf.y,1.-pf.y)))*fade;
         float flo=h21(vec2(pane.y,vSeed.x*31.));float occ=vSeed.z*(.16+.20*fogColor.y)+step(.86,flo)*.35*vSeed.z;float lit=step(1.-occ,h21(floor(f/vec2(3.1,3.4))+vSeed.yx*57.))*(1.-mul)*mix(.35,1.,smoothstep(.15,.95,pf.y))*(.75+.5*h21(pane*1.7+3.));lit=mix(occ*.6,lit,fade);
-        if(glass>.01&&!roof){diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.30,.36,.42),vec3(.42,.38,.34),vSeed.x),glass)*(1.-mul*.72*step(gCls,1.4));met=mix(met,.88,glass);gRgh=mix(gRgh,.07+.1*hp*fade,glass);
-          vec3 lc=mix(vec3(1.,.50,.18),vec3(.75,.85,1.),step(.82,hp));gEmit=lc*lit*glass*(.25+1.0*hp*hp);}
+        if(glass>.01&&!roof){diffuseColor.rgb=mix(diffuseColor.rgb,vGls.rgb,glass)*(1.-mul*.72*step(gCls,1.4));met=mix(met,.88,glass);gRgh=mix(gRgh,.07+.1*hp*fade,glass);
+          vec3 lc=mix(vec3(1.,.50,.18),vec3(.75,.85,1.),step(.82,hp));gEmit+=lc*lit*glass*(.25+1.0*hp*hp);}
         gInfo=vec4(hp,fade,glass,met);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(gRgh+(.5-dt)*.25*(1.-glass),.04,1.);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(gRgh+(1.-dt)*.3*(1.-gInfo.z),.04,1.);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=met;')
       .replace('#include <normal_fragment_maps>', `${far ? 'vec3 mn=vec3(nt.xy*2.-1.,0.);mn.z=sqrt(max(0.,1.-dot(mn.xy,mn.xy)));normal=normalize(tbn*mn);' : ''}
+        ${LITE ? '' : 'if(gInfo.z<.5&&gBump>.01)normal=bend(normal,-vViewPosition,gF,(gSkin.xy*2.-1.)*gBump);'}
         if(gInfo.z>.5)normal=normalize(normal+(vec3(h21(vec2(gInfo.x,.3)),h21(vec2(gInfo.x,.7)),h21(vec2(.2,gInfo.x)))-.5)*.035*gInfo.y);`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=gEmit*(1.+.8*fogColor.y);')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=gAO;reflectedLight.indirectSpecular*=mix(gAO,1.,.35);');
@@ -56,9 +67,9 @@ export class City {
     const get = (k, id) => geo[k + '_' + id] || Object.entries(geo).find(([n]) => n.startsWith(k + '_' + id))[1];
     this.types = meta.map(m => ({ ...m, hi: get('hi', m.key), lo: get('lo', m.key), w: m.dim[0], d: m.dim[1], h: m.dim[2], items: [] }));
     const flr = { key: 'fill', items: [], fill: true };
-    const plan = this.plan = makeLayout(seed, this.types), R = plan.rand;
+    const plan = this.plan = makeLayout(seed, this.types), R = plan.rand, D = dice(seed); for (const t of this.types) t.grey = greyOf(t.hi);
     for (const p of plan.list) {
-      const f = p.t < 0, t = f ? flr : this.types[p.t], b = { ...p, t, y: 0, sx: f ? p.hx * 2 : p.sc, sy: f ? p.h : p.sc, sz: f ? p.hz * 2 : p.sc, alive: true, tilt: 0, tz: 0, seed: [R(), R(), clamp(R() * 1.1 - .05), R()], near: false }; t.items.push(b); this.list.push(b);
+      const f = p.t < 0, t = f ? flr : this.types[p.t], b = { ...p, t, y: 0, sx: f ? p.hx * 2 : p.sc, sy: f ? p.h : p.sc, sz: f ? p.hz * 2 : p.sc, alive: true, tilt: 0, tz: 0, seed: [R(), R(), clamp(R() * 1.1 - .05), R()], near: false }; b.skin = dress(D, b.h > 60, f ? .39 : t.grey); t.items.push(b); this.list.push(b);
       const ex = Math.abs(b.c) * b.hx + Math.abs(b.s) * b.hz, ez = Math.abs(b.s) * b.hx + Math.abs(b.c) * b.hz; for (let i = Math.floor((b.x - ex) / 60); i <= Math.floor((b.x + ex) / 60); i++)for (let j = Math.floor((b.z - ez) / 60); j <= Math.floor((b.z + ez) / 60); j++) { const k = i * 4096 + j; (this.grid.get(k) || this.grid.set(k, []).get(k)).push(b); }
     }
     // filler block geometry: body, parapet, rooftop plant
@@ -68,13 +79,13 @@ export class City {
     const near = buildingMaterial(tex, null, this.uT); this.mats = [near]; this.m = new T.Matrix4(); this.q = new T.Quaternion(); this.e = new T.Euler();
     const shadowMat = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     for (const t of [...this.types, flr]) {
-      const n = t.items.length; if (!n) { t.dead = true; continue; } const mk = (g, m) => { const k = new T.InstancedMesh(g.clone(), m, n); k.geometry.setAttribute('aSeed', new T.InstancedBufferAttribute(new Float32Array(n * 4), 4)); k.frustumCulled = false; S.add(k); return k; };
+      const n = t.items.length; if (!n) { t.dead = true; continue; } const mk = (g, m) => { const k = new T.InstancedMesh(g.clone(), m, n); k.geometry.setAttribute('aSeed', new T.InstancedBufferAttribute(new Float32Array(n * 4), 4)); if (m !== shadowMat) for (const a of ['aCol', 'aGls']) k.geometry.setAttribute(a, new T.InstancedBufferAttribute(new Float32Array(n * 4), 4)); k.frustumCulled = false; S.add(k); return k; };
       const fm = t.fill ? near : buildingMaterial(tex, { c: tex['b_' + t.key + '_c'], n: tex['b_' + t.key + '_n'] }, this.uT); if (!t.fill) this.mats.push(fm);
       t.mLo = mk(t.lo, fm); t.mLo.receiveShadow = true; if (!t.fill) { t.mHi = mk(t.hi, near); t.mHi.receiveShadow = true; }
       t.mS = mk(t.sh || t.lo, shadowMat); t.mS.castShadow = true; t.items.forEach((b, i) => { b.i = i; });
     }
     this.all = [...this.types, flr].filter(t => !t.dead); this.lod(V(9e9, 0, 0), true);
-    this.ground(tex); this.ocean(tex); this.street(R); this.trees(R);
+    this.ground(tex); this.ocean(tex); this.street(R); this.trees(R); this.ads = new Ads(this, this.uT);
   }
   /** How far from the centre the player may fly in this direction: a little past the shoreline. */
   limit(x, z) { return this.plan.coast(Math.atan2(z, x)) + PLAN.margin; }
@@ -83,9 +94,9 @@ export class City {
     for (const t of this.all) {
       let hi = 0, lo = 0, sh = 0, sr = Math.hypot(t.w || 30, t.d || 30) / 2; for (const b of t.items) {
         if (!b.alive) continue; const d = Math.hypot(b.x - cam.x, b.z - cam.z), nr = t.mHi && d < (LITE ? 0 : b.near ? 330 : 300); b.near = nr; const m = this.mat(b), k = nr ? t.mHi : t.mLo, i = nr ? hi++ : lo++;
-        k.setMatrixAt(i, m); k.geometry.attributes.aSeed.setXYZW(i, ...b.seed); if (this.casts(b, sr)) t.mS.setMatrixAt(sh++, m);
+        k.setMatrixAt(i, m); const A = k.geometry.attributes; A.aSeed.setXYZW(i, ...b.seed); A.aCol.setXYZW(i, ...b.skin.col); A.aGls.setXYZW(i, ...b.skin.gls); if (this.casts(b, sr)) t.mS.setMatrixAt(sh++, m);
       }
-      for (const [k, n] of [[t.mHi, hi], [t.mLo, lo], [t.mS, sh]]) if (k) { k.count = n; k.visible = n > 0; k.instanceMatrix.needsUpdate = true; k.geometry.attributes.aSeed.needsUpdate = true; }
+      for (const [k, n] of [[t.mHi, hi], [t.mLo, lo], [t.mS, sh]]) if (k) { k.count = n; k.visible = n > 0; k.instanceMatrix.needsUpdate = true; for (const a of ['aSeed', 'aCol', 'aGls']) if (k.geometry.attributes[a]) k.geometry.attributes[a].needsUpdate = true; }
     }
   }
   /** Can this building's shadow fall inside the sun's shadow map before the next refresh? */
@@ -217,7 +228,7 @@ export class City {
     this.uT.value += dt; this.lt = (this.lt || 0) - dt; const F = this.falling;
     for (let i = F.length - 1; i >= 0; i--) { const b = F[i]; b.fall += dt; b.vy -= 13 * dt * Math.min(1, b.fall); b.y += b.vy * dt; const k = Math.min(1, b.fall / 5); b.tilt = b.dx * .22 * k * k; b.tz = b.dz * .22 * k * k; b.jx = Math.sin(b.fall * 40) * .4; b.dust -= dt; const w = Math.max(b.hx, b.hz); if (b.dust <= 0) { b.dust = .16; this.fx.dust(_p2.set(b.x + rnd(-w, w), 8, b.z + rnd(-w, w)), w * 1.25, 2); } if (b.y < -b.h * .96) { b.alive = false; F.splice(i, 1); for (let j = 0; j < 14; j++) { const s = w * rnd(.08, .3), id = this.rubN = this.rubN + 1 >= 1500 ? 900 : this.rubN + 1; this.e.set(rnd(6), rnd(6), rnd(6)); this.rub.setMatrixAt(id, this.m.compose(_p.set(b.x + rnd(-b.hx, b.hx), s * .2, b.z + rnd(-b.hz, b.hz)), this.q.setFromEuler(this.e), _s.setScalar(s))); this.rub.count = Math.max(this.rub.count, id + 1); } this.rub.instanceMatrix.needsUpdate = true; if (this.fires.length < 22) this.fires.push(V(b.x, 6, b.z)); } }
     this.burn = this.burn.filter(q => q.b.alive && !q.b.fall); for (const q of this.burn) if ((q.t -= dt) <= 0) { q.t = .2; if (q.p.distanceTo(cam) < 1200) this.fx.smoke(q.p, 15, 1, { c: .1, life: 5, vel: .2, gy: 8, a: .7, heat: 1 }); }
-    if (F.length || this.lt <= 0) { this.lt = .4; this.lod(cam); }
+    this.ads.update(F); if (F.length || this.lt <= 0) { this.lt = .4; this.lod(cam); }
     this.ft -= dt; if (this.ft <= 0) { this.ft = .16; const f = this.fires[Math.random() * this.fires.length | 0]; if (f.distanceTo(cam) < 1500) { this.fx.smoke(f, 26, 1, { c: .13, life: 9, vel: .2, gy: 5, a: .55, heat: .9 }); this.fx.add(1, _p2.copy(f).add(_n.set(rnd(-8, 8), 4, rnd(-8, 8))), _s.set(0, 9, 0), { life: 1.3, size: 8, grow: 15, heat: 1.6, a: .9 }); } }
   }
 }

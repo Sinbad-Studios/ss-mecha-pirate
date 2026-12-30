@@ -9,6 +9,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Hud } from './hud.js';
 import { TOUCH, texUrl } from './device.js';
+import { loadSkins } from './skins.js';
 import { Touch } from './touch.js';
 import { Helis } from './heli.js';
 import { Packs } from './health.js';
@@ -52,7 +53,7 @@ class Game {
     const tl = new T.TextureLoader(man), gl = new T.GLTFLoader(man).setMeshoptDecoder(T.MeshoptDecoder), hl = new T.HDRLoader(man), tex = this.tex = {}; const meta = await (await fetch('assets/city.json')).json();
     const srgb = ['heli_d', 'asphalt_d', 'debris_d', 'concrete_d', 'rock_d', 'titan_d', 'mech_d', 'smoke', 'boom', ...meta.map(m => `b_${m.key}_c`)], lin = ['heli_n', 'heli_orm', 'asphalt_n', 'asphalt_r', 'debris_n', 'rock_n', 'rock_h', 'titan_n', 'mech_n', 'mech_orm', 'mech_e', ...meta.map(m => `b_${m.key}_n`)];
     const lt = async (k, s) => { const t = tex[k] = await tl.loadAsync(texUrl(k)); if (s && k !== 'smoke' && k !== 'boom') t.colorSpace = T.SRGBColorSpace; t.flipY = k === 'smoke' || k === 'boom'; t.anisotropy = 4; if (k === 'boom' || k === 'smoke') { t.generateMipmaps = false; t.minFilter = T.LinearFilter; } };
-    const [cg, tg, mg, hg] = await Promise.all([gl.loadAsync('assets/city.glb'), gl.loadAsync('assets/titan.glb'), gl.loadAsync('assets/mech.glb'), gl.loadAsync('assets/heli.glb'), this.eng.loadSky(tl, hl), fetch('assets/titan_ao.bin').then(r => r.arrayBuffer()).then(b => { tex.titan_ao = b; }), ...srgb.map(k => lt(k, 1)), ...lin.map(k => lt(k, 0)), document.fonts.load('40px "Orbitron"'), document.fonts.load('700 12px "Oxanium"')]);
+    const [cg, tg, mg, hg] = await Promise.all([gl.loadAsync('assets/city.glb'), gl.loadAsync('assets/titan.glb'), gl.loadAsync('assets/mech.glb'), gl.loadAsync('assets/heli.glb'), this.eng.loadSky(tl, hl), fetch('assets/titan_ao.bin').then(r => r.arrayBuffer()).then(b => { tex.titan_ao = b; }), loadSkins().then(t => { tex.skins = t; }), ...srgb.map(k => lt(k, 1)), ...lin.map(k => lt(k, 0)), document.fonts.load('40px "Orbitron"'), document.fonts.load('700 12px "Oxanium"')]);
     const e = this.eng; this.start = V(SUN.x, 0, SUN.z).normalize().multiplyScalar(-880).setY(170); this.fx = new FX(e, tex); this.audio = new Audio(e.camera); this.city = new City(e, this.fx, cg, meta, tex, parseInt(DBG.get('seed'), 10) || 1 + Math.random() * 999999 | 0); this.city.onfall = b => this.audio.collapse(V(b.x, 0, b.z)); this.titan = this.gravemaw = new Titan(this, tg, tex); this.gravemaw.say = SAY; this.gravemaw.name = 'Gravemaw'; this.mech = new Mech(e, this.fx, mg, tex); this.mech.ontread = (...q) => this.tread(...q); this.helis = new Helis(e, hg, tex, this.start); this.inp = new Input($('c')); this.hud = new Hud(e); this.ab = new Abilities(this); this.packs = new Packs(this); if (TOUCH) this.inp.touch = this.touch = new Touch(this);
     this.inp.onunlock = () => { if (this.state === 'fight' || this.state === 'intro') this.pause(true); };
     // player fire
