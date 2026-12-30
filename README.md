@@ -17,6 +17,7 @@ Every page load builds a new city. Add `?seed=123` to get the same one each time
   `sight.js` line of sight for the grapple.
   `dusk.js` time of day: the sun sinks from round to round (`DUSK` and `LOOK` tuning tables).
   `metal.js` the mech's metal and what it reflects (`METAL` tuning table).
+  `flame.js` the mech's thruster flames (`FLAME` tuning table).
   `hide.js` Gravemaw's rock, hide, lava and glass spikes (`HIDE` tuning table).
   `heli.js` news and army helicopters, `impact.js` and `ragdoll.js` the titan's arm hit and the mech knocked limp, `jaw.js` the titan's mouth.
 - `assets/audio/` recorded hits; every other sound is synthesised in `audio.js`. Original recordings (`*.wav`) stay out of the repo.

@@ -3,6 +3,7 @@ import * as T from '../lib/three.js';
 import { V, clamp, lerp, damp, smooth, rnd } from './util.js';
 import { Ragdoll } from './ragdoll.js';
 import { metal, surroundings } from './metal.js';
+import { Flames } from './flame.js';
 const U = v => ({ value: v });
 const JETS = [['pack', .72, 2.75, 11.4, .12, .45, -.9, .82], ['pack', -.72, 2.75, 11.4, -.12, .45, -.9, .82], ['pack', 1.78, 2.35, 12.1, .18, .35, -.92, .56], ['pack', -1.78, 2.35, 12.1, -.18, .35, -.92, .56], ['shinL', 1.68, 1, 2.9, 0, .75, -.65, .44], ['shinR', -1.68, 1, 2.9, 0, .75, -.65, .44], ['wingL', 3.2, 3.2, 13, .35, .55, -.76, .5], ['wingR', -3.2, 3.2, 13, -.35, .55, -.76, .5]];
 const b2g = (x, y, z) => V(x, z, -y);
@@ -15,8 +16,8 @@ export class Mech {
     this.body.add(gltf.scene); gltf.scene.position.y = -9.5; this.q = {};
     // the model carries the twin cannon on its back; hold it on the left fist, barrels in line with the forearm
     this.stow = this.rest.cannon.clone(); this.n.handL.add(this.n.cannon); this.n.cannon.position.copy(this.rest.cannon.set(0, -.9, .8)); this.n.cannon.rotation.set(Math.PI / 2, 0, 0); this.gunT = 0; this.gun = 0; this.rackT = 0; this.rack = 0; this.rackK = 0; this.jolt = V(); this.joltV = V();
-    this.flames = JETS.map(([k, x, y, z, dx, dy, dz, s]) => { const p = b2g(x, y, z).sub(wp[k]), d = b2g(dx, dy, dz).normalize(); const u = { a: U(0), t: U(0) }; const f = new T.Mesh(FG, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: u, vertexShader: `varying vec2 u;varying vec3 n,v;uniform float a,t;void main(){u=uv;vec3 p=position;p.xz*=1.+.06*sin(p.y*18.-t*60.);vec4 q=modelViewMatrix*vec4(p,1.);n=normalize(normalMatrix*normal);v=normalize(-q.xyz);gl_Position=projectionMatrix*q;}`, fragmentShader: `varying vec2 u;varying vec3 n,v;uniform float a,t;void main(){float y=1.-u.y;float f=pow(abs(dot(normalize(n),v)),1.8);float d=.8+.35*sin(y*34.-t*24.);vec3 c=mix(vec3(.35,1.5,2.2),vec3(3.,4.2,4.4),f*(1.-y));gl_FragColor=vec4(c*f*d*pow(1.-y,1.7)*a*1.5,1.);}` })); f.position.copy(p).addScaledVector(d, .3 * s); f.quaternion.setFromUnitVectors(V(0, 1, 0), d); f.frustumCulled = false; this.n[k].add(f); return { f, u, s, w: V(), d: V() }; });
-    this.jl = new T.PointLight(0x9fe4ff, 0, 60, 1.5); this.jl.position.set(0, 2, -6); this.body.add(this.jl);
+    this.flames = new Flames(JETS.map(([k, x, y, z, dx, dy, dz, s]) => ({ o: this.n[k], p: b2g(x, y, z).sub(wp[k]), d: b2g(dx, dy, dz).normalize(), s })), this.root);
+    this.jl = new T.PointLight(0xffb27a, 0, 60, 1.5); this.jl.position.set(0, 2, -6); this.body.add(this.jl);
     this.cloths = [this.cloth(1), this.cloth(-1)];
     // chain
     this.chain = new T.InstancedMesh(new T.TorusGeometry(.42, .13, 6, 10).scale(1, 1.7, 1), new T.MeshStandardMaterial({ color: 0x8a8f96, metalness: 1, roughness: .38 }), 560); this.chain.frustumCulled = false; this.chain.castShadow = true; this.chain.count = 0; eng.scene.add(this.chain); this.hookHome = this.n.foreL; this.t = 0; this.slash = 0; this.slashK = 0; this.recoil = 0; this.vis = { lean: 0, side: 0, sideV: 0, late: 0, boost: 0, att: 0 }; this.tw = 0; this.rag = new Ragdoll(this); this.claw(.2, 1);
@@ -66,8 +67,8 @@ export class Mech {
     this.rot('armR', ...ra, kk, dt); this.n.armR.rotation.x += this.rackK * R * .22; this.rot('foreR', ...fa, kk, dt); this.rot('handR', ...ha, kk, dt); this.rot('cutlass', 0, 0, 0, k, dt); const gr = s.grapple ? 1 : 0; this.rot('armL', gr ? -1.45 - ap * .8 : -.15 + v.lean * .5 - w, 0, gr ? .05 : .3 + B * .2 + SL * .1 + SR * .45 - (this.slash > 0 ? this.tw * .3 : 0), 11, dt); this.rot('foreL', gr ? -.1 : -.6, 0, 0, 11, dt); if (G > .002 && s.aim) this.aimGun(s.aim, G);
     const sw = Math.sin(t * 1.3) * .04; const lg = s.grounded ? 0 : 1; this.rot('thighL', lerp(-.02, lerp(-.45, .28, clamp(fwd + .2)), lg) - A * .5 - SR * .85 + SL * .22 - step * .35, -hy * .55, .08 + SR * .22 - SL * .20, this.slash > 0 ? 16 : 7, dt); this.rot('thighR', lerp(.02, lerp(-.2, .42, clamp(fwd + .2)), lg) - A * .15 - SL * .95 + SR * .22 + step * .35, -hy * .55, -.08 - SL * .22 + SR * .20, this.slash > 0 ? 16 : 7, dt); this.rot('shinL', lg * (.55 + sw + B * .1 - SL * .3) + SR * .8, 0, 0, 6, dt); this.rot('shinR', lg * (.42 - sw + B * .15 - SR * .3) + A * .3 + SL * .95, 0, 0, 6, dt); this.rot('footL', lg * .35, 0, 0, 6, dt); this.rot('footR', lg * .4, 0, 0, 6, dt); this.rot('wingL', 0, .1 + B * .35 - .2 * sd + G * .9 /* clears the view of the gun */, -B * .22, 6, dt); this.rot('wingR', 0, -.1 - B * .35 - .2 * sd, B * .22, 6, dt);
     this.stance(dt, s.stand, A);
-    this.rag.update(dt, s.vel, s.yaw); r.updateMatrixWorld(true); const th = this.rag.thrust(clamp(.22 + Math.abs(fwd) * .25 + Math.max(0, vy) * .5 + (s.dodging ? 1 : 0)) * (s.grounded || s.attached ? .15 : 1) + B * .8 * (1 + (s.kick || 0) * .7)); this.jl.intensity = th * 90;
-    for (const f of this.flames) { f.a = damp(f.a || 0, th, 12, dt); f.u.a.value = f.a; f.u.t.value = t; f.f.scale.set(f.s * .56, f.s * (1.2 + f.a * 6.5) * rnd(.93, 1.07), f.s * .56); }
+    this.rag.update(dt, s.vel, s.yaw); r.updateMatrixWorld(true); const th = this.rag.thrust(clamp(.22 + Math.abs(fwd) * .25 + Math.max(0, vy) * .5 + (s.dodging ? 1 : 0)) * (s.grounded || s.attached ? .15 : 1) + B * .8 * (1 + (s.kick || 0) * .7)); this.jl.intensity = Math.min(th, 1) * 70 * rnd(.85, 1.1);
+    this.flames.update(dt, t, th, B, s.vel, this.jl);
     for (const c of this.cloths) this.simCloth(c, dt, s.vel); this.blade(dt); this.u.uB.value *= Math.exp(-8 * dt);
   }
   /** Swing the left elbow out above the shoulder, where the chase camera can see it, and point the forearm and gun at a world position. k blends from the pose already set. */
@@ -122,7 +123,5 @@ const GUARD = [V(-.4, 1.6, 3.2), V(.12, .8, .6), V(0, -.6, .8)];
 /** Two-handed cuts, each wind-up, middle, end: down from the right, down from the left, and straight down from overhead. */
 const cutDown = m => [[V(-1.5 * m, 5.2, 1.7), V(-.55 * m, .75, -.45), V(-.3 * m, .5, 1)], [V(-.3 * m, 3.5, 3.9), V(-.15 * m, .45, .9), V(.5 * m, -1, .4)], [V(.9 * m, 1, 3.3), V(.45 * m, -.6, .65), V(.5 * m, -.6, -.7)]];
 const CUTS = [cutDown(1), cutDown(-1), [[V(0, 6.9, 1.1), V(0, .4, -.9), V(0, 1, .5)], [V(0, 5.1, 3.6), V(0, .8, .6), V(0, -.5, .9)], [V(0, .8, 3.6), V(0, -.55, .83), V(0, -.85, -.5)]]];
-const FG = new T.CylinderGeometry(.18, 1, 1, 18, 8, true).translate(0, .5, 0);
-{ const p = FG.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), r = Math.hypot(p.getX(i), p.getZ(i)) || 1, R = lerp(1, .12, y ** .8) * (1 + .25 * Math.sin(y * 3)); p.setXYZ(i, p.getX(i) / r * R, y, p.getZ(i) / r * R); } FG.computeVertexNormals(); }
 const _i1 = V(), _i2 = V(), _i3 = V(), _i4 = V(), _i5 = V(), _i6 = V(), _x1 = V(), _y1 = V(), _z1 = V(), XX = V(1, 0, 0), _k1 = new T.Quaternion(), _k2 = new T.Quaternion(), _k3 = new T.Quaternion(), _k4 = new T.Quaternion(), _k5 = new T.Quaternion();
 const _a = V(), _a2 = V(), _b = V(), _c = V(), _d = V(), _s = V(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _q3 = new T.Quaternion(), _m = new T.Matrix4(), _e = new T.Euler();

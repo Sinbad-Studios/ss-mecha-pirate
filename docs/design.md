@@ -43,6 +43,9 @@ Static site, Three.js vendored, ES modules, no build step. Models and textures a
 scripts in `tools/blender` (Blender 5.2, headless) with CC0 Poly Haven scans as source material.
 Target 60 fps at 1080p on a recent laptop; quality scales down automatically.
 
+**Thruster flames** (`src/flame.js`): ragged tongues of fire, yellow while cruising and blue on boost, that bend back with the wind of flying.
+Small while cruising, several times longer and wider on boost, with a burst on the first kick. Tuning: `FLAME`.
+
 **Mech metal** (`src/metal.js`): the baked maps say what each part is made of; the shader turns that into bare polished steel,
 clear-coated pearl paint, gunmetal, candy red or gold, with brushed grain, smudges and slightly uneven plates. Small white trim and
 45% of the large white plates are bare steel, the same on the left and right. At load the city and sky are photographed once for the metal to
