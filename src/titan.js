@@ -13,6 +13,7 @@ export const ROUNDS = [
 ];
 const SITES = { shL: [V(100, 200, -18), V(0, 1, 0)], shR: [V(-100, 200, -18), V(0, 1, 0)], belly: [V(0, 175, 0), V(0, 0, 1)], faL: [V(140, 215, -14), V(.5, .5, -.7)], faR: [V(-140, 215, -14), V(-.5, .5, -.7)], back: [V(18, 225, 0), V(0, 0, -1)], thigh: [V(-66, 125, 0), V(-.35, 0, 1)], crown: [V(0, 250, 0), V(0, 1, .1)], chest: [V(0, 232, 0), V(0, 0, 1)], wChest: [V(0, 222, 0), V(0, 0, 1)], wL: [V(72, 262, 0), V(.2, .1, 1)], wR: [V(-72, 262, 0), V(-.2, .1, 1)], wBack: [V(-22, 262, 0), V(0, .1, -1)], mouth: [V(0, 296, 0), V(0, 0, 1)] };
 
+const BEAM = { side: .8, up: .8, down: 1.1 }; // radians
 const ARM = { upperarm: [0, .42], forearm: [.42, .8], hand: [.8, 1] }, _z0 = V(); // share of the arm's length each part covers
 export class Titan {
   constructor(game, gltf, tex) {
@@ -143,11 +144,13 @@ export class Titan {
   }
   stomp(p) { _b.set(p.x, 4, p.z); this.fx.dust(_b, 84, 10); this.fx.chunks(_b, 12, 34, 4.2); this.fx.quake(1.5, _b); this.city.crush(p.x, p.z, 72); this.g.audio.stomp(_b); }
   mouth() { return this.site.mouth.w; }
+  /** Turn unit direction `v` into the arc the head can face: BEAM.side either way of straight ahead, and BEAM.up / BEAM.down. */
+  front(v) { const a = this.yaw + clamp(angDiff(this.yaw, Math.atan2(v.x, v.z)), -BEAM.side, BEAM.side), e = clamp(Math.asin(clamp(v.y, -1, 1)), -BEAM.down, BEAM.up), c = Math.cos(e); return v.set(Math.sin(a) * c, Math.sin(e), Math.cos(a) * c); }
   cancel() { this.atk = null; this.u.uSpire.value = 0; this.cd = 1.5; }
   choose(d) {
     // swat at a helicopter that has come within arm's reach, but not twice in a row
     const h = this.last !== 'swat' && !this.force && this.g.helis?.prey(this); if (h) { this.last = 'swat'; const an = this.g.helis.rel(h, this).an; this.atk = { n: 'swat', t: 0, s: an > 0 ? 'L' : 'R', i: 0, h, an, miss: Math.random() < .25 }; return; }
-    const R = ROUNDS[this.round]; let o = R.atk.filter(a => a !== this.last); if (d > 250) o = o.filter(a => a !== 'sweep'); else o.push('sweep', 'sweep'); if (d < 150) o.push('pulse', 'pulse'); if (d > 700) o = o.filter(a => a !== 'slam'); const n = this.force || pick(o); this.force = null; this.last = n; this.atk = { n, t: 0, s: _pm.x > 0 ? 'L' : 'R', i: 0 }; this.g.onTelegraph(n);
+    const R = ROUNDS[this.round]; let o = R.atk.filter(a => a !== this.last); if (d > 250) o = o.filter(a => a !== 'sweep'); else o.push('sweep', 'sweep'); if (d < 150) o.push('pulse', 'pulse'); if (d > 700) o = o.filter(a => a !== 'slam'); if (Math.abs(Math.atan2(_pm.x, _pm.z)) > BEAM.side) o = o.filter(a => a !== 'beam'); const n = this.force || pick(o); this.force = null; this.last = n; this.atk = { n, t: 0, s: _pm.x > 0 ? 'L' : 'R', i: 0 }; this.g.onTelegraph(n);
   }
   /** Advance the current attack; returns [torso twist, lean]. */
   run(dt, pl, d, ang) {
@@ -175,8 +178,8 @@ export class Titan {
       const W = 1.25; this.jawT = t < W ? .1 : .3; this.u.uSpire.value = t < W ? smooth(0, W, t) : Math.max(0, 1 - (t - W) / 2.2); if (t < W) return [0, .7]; const n = [70, 100, 140][this.round]; while (a.i < n && t > W + a.i * .015) { /* one in five hunts the player, the rest rain in around them */ const s = this.site[a.i % 2 ? 'back' : 'wBack']; _a.copy(s.w).addScaledVector(s.wn, 40 * K).add(_c.set(rnd(-60, 60), rnd(-20, 70), rnd(-60, 60)).multiplyScalar(K)); G.bolt(_a, _b.set(rnd(-1, 1), rnd(1.2, 2), rnd(-1, 1)).addScaledVector(s.wn, .8).setLength(rnd(120, 190)), a.i % 5 ? _d1.set(rnd(-1, 1), rnd(-.6, .8), rnd(-1, 1)).setLength(rnd(35, 150)) : null); a.i++; } if (t > W + 3.2) done(); return [0, .5];
     }
     if (a.n === 'beam') {
-      const W = 1.9, B = 3.4 + this.round * .5, m = this.mouth(); _c.subVectors(pl, m).normalize(); if (t < W + B) { this.jawT = t < W ? .4 * smooth(0, W, t) : .52 + Math.sin(this.time * 41) * .02; this.jawK = 8; } if (t < W) { this.roarT = .1; if (Math.random() < .8) { _a.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).setLength(rnd(80, 170)); this.fx.add(3, _b.copy(m).add(_a), _a.multiplyScalar(-2), { life: .5, size: 1.6, r: 9, g: 2.4, b: .5 }); } this.fx.glow(m, (26 * smooth(0, W, t) + 4) * K, [2.4, .7, .15], .1); this.bd.copy(_c); this.bd.y -= .16; this.bd.normalize(); if (!a.c) { a.c = 1; G.audio.charge(m, W); } return [0, -.4]; }
-      if (t < W + B) { if (!a.w) { a.w = 1; G.audio.beam(m, B); this.fx.quake(1.2, m); } this.beamA = Math.min(1, this.beamA + dt * 6) * (t > W + B - .25 ? .8 : 1); const an = this.bd.angleTo(_c), mx = (.20 + this.round * .05) * dt; if (an > 1e-4) this.bd.lerp(_c, Math.min(1, mx / an)).normalize(); let L = 3200; if (this.bd.y < 0) L = Math.min(L, -m.y / this.bd.y); const b = this.city.ray(m, this.bd, L); if (b < L) L = b; this.be = (this.be || V()).copy(m).addScaledVector(this.bd, L); this.beam.set(m, this.be, 19 + Math.sin(t * 50) * 1.5, this.beamA, this.time); this.fx.glow(m, 110, [3, .9, .2], .06); this.fx.shake = Math.max(this.fx.shake, .5);
+      const W = 1.9, B = 3.4 + this.round * .5, m = this.mouth(); this.front(_c.subVectors(pl, m).normalize()); if (t < W + B) { this.jawT = t < W ? .4 * smooth(0, W, t) : .52 + Math.sin(this.time * 41) * .02; this.jawK = 8; } if (t < W) { this.roarT = .1; if (Math.random() < .8) { _a.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).setLength(rnd(80, 170)); this.fx.add(3, _b.copy(m).add(_a), _a.multiplyScalar(-2), { life: .5, size: 1.6, r: 9, g: 2.4, b: .5 }); } this.fx.glow(m, (26 * smooth(0, W, t) + 4) * K, [2.4, .7, .15], .1); this.bd.copy(_c); this.bd.y -= .16; this.front(this.bd.normalize()); if (!a.c) { a.c = 1; G.audio.charge(m, W); } return [0, -.4]; }
+      if (t < W + B) { if (!a.w) { a.w = 1; G.audio.beam(m, B); this.fx.quake(1.2, m); } this.beamA = Math.min(1, this.beamA + dt * 6) * (t > W + B - .25 ? .8 : 1); const an = this.bd.angleTo(_c), mx = (.20 + this.round * .05) * dt; if (an > 1e-4) this.bd.lerp(_c, Math.min(1, mx / an)).normalize(); this.front(this.bd); let L = 3200; if (this.bd.y < 0) L = Math.min(L, -m.y / this.bd.y); const b = this.city.ray(m, this.bd, L); if (b < L) L = b; this.be = (this.be || V()).copy(m).addScaledVector(this.bd, L); this.beam.set(m, this.be, 19 + Math.sin(t * 50) * 1.5, this.beamA, this.time); this.fx.glow(m, 110, [3, .9, .2], .06); this.fx.shake = Math.max(this.fx.shake, .5);
         if (segDist(pl, m, this.be, _a) < 25) G.hurt(26 * dt, null, true); a.x = (a.x || 0) - dt; if (a.x <= 0 && L < 3100) { a.x = .07; this.fx.boom(_a.copy(this.be).add(_b.set(rnd(-8, 8), rnd(4, 12), rnd(-8, 8))), rnd(24, 44)); this.city.crush(this.be.x, this.be.z, 24); } return [0, .55]; }
       if (t > W + B + .8) done(.5); return [0, .1];
     }
