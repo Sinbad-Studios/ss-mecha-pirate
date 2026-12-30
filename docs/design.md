@@ -39,6 +39,7 @@ Target 60 fps at 1080p on a recent laptop; quality scales down automatically.
 - **1 Broadside:** 12 explosive shells. **2 Chain Bind:** cancels the attack and holds the titan 5 s; during a stagger it adds 4 s instead.
   **3 Mirror Tide:** 2.8 s shield that blocks damage and sends magma back.
 - Cooldowns and numbers: `ABIL` in `src/abilities.js`.
+- **Cutting stance:** at a wound the mech plants both feet on the titan's skin, whichever way that skin faces (sideways on the chest, upside down under the shoulders), legs spread wide. The cannon stows on its back and both hands swing the sword: two side cuts, then an overhead. The camera moves to the side to show it, and the wound glow dims while the mech stands on it.
 - **Grapple range:** 350 m to a wound or a helicopter, 300 m to a building; fired past that, the claw reaches the end of its chain and snaps back. A hooked helicopter and the mech haul each other in, meet halfway, and it is let go unharmed. Tuning: `GRAPPLE` in `src/main.js`.
 - **Ward blast:** when the last wardstone breaks, a purple blast sweeps outwards and burns up every rock in the air.
 - **Cannon range:** full damage inside 400 m, falling to 40% at 800 m, nothing beyond. Tuning: `GUN` in `src/main.js`.

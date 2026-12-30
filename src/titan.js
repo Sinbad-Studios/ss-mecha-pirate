@@ -34,12 +34,12 @@ export class Titan {
     const n = 512, G = 9, pt = Array.from({ length: G * G }, () => [Math.random(), Math.random(), Math.random()]), d = new Uint8Array(n * n * 4);
     for (let y = 0; y < n; y++)for (let x = 0; x < n; x++) { const u = x / n * G, v = y / n * G, i = u | 0, j = v | 0; let a = 9, b = 9, id = 0; for (let q = -1; q < 2; q++)for (let w = -1; w < 2; w++) { const c = pt[((i + q + G) % G) * G + (j + w + G) % G], e = Math.hypot(i + q + c[0] - u, j + w + c[1] - v); if (e < a) { b = a; a = e; id = c[2]; } else if (e < b) b = e; } const o = (y * n + x) * 4; d[o] = clamp((b - a) * 1.6) * 255; d[o + 1] = id * 255; d[o + 3] = 255; }
     const ck = new T.DataTexture(d, n, n); ck.wrapS = ck.wrapT = T.RepeatWrapping; ck.magFilter = T.LinearFilter; ck.minFilter = T.LinearMipmapLinearFilter; ck.generateMipmaps = true; ck.anisotropy = 4; ck.needsUpdate = true;
-    this.u = { tCk: U(ck), tRk: U(tex.rock_d), tRn: U(tex.rock_n), uT: U(0), uHeat: U(.35), uWard: U(1), uW: U(Array.from({ length: 6 }, () => new T.Vector4(0, 0, 0, 0))), uHit: U(new T.Vector4()), uSpire: U(0), uDead: U(0) };
+    this.u = { tCk: U(ck), tRk: U(tex.rock_d), tRn: U(tex.rock_n), uT: U(0), uHeat: U(.35), uWard: U(1), uW: U(Array.from({ length: 6 }, () => new T.Vector4(0, 0, 0, 0))), uHit: U(new T.Vector4()), uSpire: U(0), uDead: U(0), uClose: U(0) };
     const mk = spire => {
       const m = new T.MeshStandardMaterial({ map: spire ? null : tex.titan_d, normalMap: spire ? null : tex.titan_n, roughnessMap: spire ? null : tex.titan_r, roughness: 1, metalness: 0, color: 0xffffff }); if (!spire) m.normalScale.set(1.5, 1.5);
       m.onBeforeCompile = s => {
         Object.assign(s.uniforms, this.u); s.vertexShader = 'varying vec3 vR,vRn;varying float vTip;' + '\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=position;vRn=normal;vTip=1.-uv.y;');
-        s.fragmentShader = `varying vec3 vR,vRn;varying float vTip;uniform sampler2D tCk,tRk,tRn;uniform float uT,uHeat,uWard,uSpire,uDead;uniform vec4 uW[6],uHit;
+        s.fragmentShader = `varying vec3 vR,vRn;varying float vTip;uniform sampler2D tCk,tRk,tRn;uniform float uT,uHeat,uWard,uSpire,uDead,uClose;uniform vec4 uW[6],uHit;
           vec4 tri(sampler2D t,vec3 p,vec3 b){return texture2D(t,p.zy)*b.x+texture2D(t,p.xz)*b.y+texture2D(t,p.xy)*b.z;}vec3 gE;float gK;` + '\n' + s.fragmentShader
           .replace('#include <map_fragment>', `vec3 bw=pow(abs(vRn),vec3(4.));bw/=bw.x+bw.y+bw.z;vec3 rk=tri(tRk,vR*.040,bw).rgb;vec3 rk2=tri(tRk,vR*.20,bw).rgb;
             float big=tri(tRk,vR*.0045,bw).g;float hgt=smoothstep(0.,400.,vR.y);gE=vec3(0.);
@@ -49,7 +49,7 @@ export class Titan {
               float shell=smoothstep(.12,.42,big+(.5-lm)*.4+max(-vRn.z,0.)*.28+max(vRn.y,0.)*.16);col=mix(col,(rk*.34+rk2*.12)*vec3(.62,.60,.66),shell*.88);col*=.55+rk2*.95;
               vec4 c1=tri(tCk,vR*.0052,bw);vec4 c2=tri(tCk,vR*.021+.3,bw);float cr=(1.-smoothstep(.0,.085,c1.r+c2.r*.05));float fine=(1.-smoothstep(0.,.06,c2.r))*.45;
               float pul=.65+.35*sin(uT*1.7+vR.y*.03+c1.g*6.);float reg=smoothstep(.20,.50,big+shell*.10);float hot=(cr+fine*smoothstep(.35,1.,uHeat))*reg*shell;col*=1.-hot*.9;gE+=mix(vec3(1.,.13,.012),vec3(1.,.55,.14),hot*pul)*hot*pul*(uHeat*9.+.8);gK=1.;`}
-            for(int i=0;i<6;i++){float w=uW[i].w;if(w>.5){float r=distance(vR,uW[i].xyz)/w;if(r<2.){float n=tri(tCk,vR*.05,bw).r;float q=smoothstep(1.,.45,r+n*.35);col=mix(col,vec3(.02,.008,.006),smoothstep(1.7,.8,r));gE+=mix(vec3(1.4,.12,.015),vec3(3.4,1.5,.45),q)*(q*3.2+smoothstep(1.7,.9,r)*(1.-smoothstep(0.,.13,n))*2.)*(.75+.25*sin(uT*9.));}}}
+            for(int i=0;i<6;i++){float w=uW[i].w;if(w>.5){float r=distance(vR,uW[i].xyz)/w;if(r<2.){float n=tri(tCk,vR*.05,bw).r;float q=smoothstep(1.,.45,r+n*.35);col=mix(col,vec3(.02,.008,.006),smoothstep(1.7,.8,r));gE+=mix(vec3(1.4,.12,.015),vec3(3.4,1.5,.45),q)*(q*3.2+smoothstep(1.7,.9,r)*(1.-smoothstep(0.,.13,n))*2.)*(.75+.25*sin(uT*9.))*(1.-uClose*(.55+.37*q));}}}
             float hd=distance(vR,uHit.xyz);gE+=vec3(1.6,.9,.5)*uHit.w*exp(-hd*hd*.004);diffuseColor.rgb=col*(1.-uDead*.55);gE*=1.-uDead;`)
           .replace('#include <roughnessmap_fragment>', spire ? 'float roughnessFactor=.34+rk.g*.6;' : 'float roughnessFactor=clamp(texture2D(roughnessMap,vRoughnessMapUv).g*.7+shell*.34+rk2.g*.35+.08,.42,1.);')
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -67,6 +67,9 @@ export class Titan {
     const own = { hips: ['hips', 'spine1'], spine2: ['spine2', 'spine3'], chest: ['chest', 'shoulderL', 'shoulderR', 'neck'], head: ['head', 'jaw'] }; const q = V();
     this.caps = segs.map(([a, b, end]) => { const A = this.b[a].P.clone(), B = end || this.b[b].P.clone(); if (a !== 'head' && !a.match(/[LR]$/)) { A.z += 12; B.z += 12; } const ds = vs.filter(v => (own[a] || [a]).includes(v.b)).map(v => segDist(v.p, A, B, q)).sort((x, y) => x - y); return { a, A, B, r: (ds[ds.length * .62 | 0] || 20) * K, wa: V(), wb: V() }; });
     this.site = {}; for (let [k, [o, d]] of Object.entries(SITES)) { d = d.clone().normalize(); let best = null, bs = -1e9; for (const v of vs) { q.subVectors(v.p, o); const t = q.dot(d); const off = q.addScaledVector(d, -t).length(); const s = t - off * 3; if (t > 0 && off < 26 && s > bs) { bs = s; best = v; } } best ||= vs[0]; this.site[k] = { b: best.b, p: best.p.clone(), n: best.n.clone().lerp(d, .55).normalize(), w: V(), wn: V() }; } this.site.mouth.b = 'head'; this.vs = null;
+    // skin around each wound, for the mech's feet, and the spines near it, which it must not stand in
+    const patch = (mesh, c, r) => { const g = mesh.geometry, p = g.attributes.position, ix = g.index.array, id = new Map(), tri = []; for (let i = 0; i < ix.length; i += 3) { if (!(q.fromBufferAttribute(p, ix[i]).distanceTo(c) < r)) continue; for (let j = i; j < i + 3; j++) { if (!id.has(ix[j])) id.set(ix[j], id.size); tri.push(id.get(ix[j])); } } const v = [...id.keys()]; return { mesh, v, w: v.map(() => V()), tri }; };
+    for (const k in this.site) if (k[0] === 'w') { const s = this.site[k]; s.skin = patch(this.body, s.p, 19); s.spine = patch(this.spires, s.p, 40); }
   }
   crystals() {
     // wardstones: clusters of dark-rooted crystal
@@ -110,10 +113,23 @@ export class Titan {
   // --- queries -------------------------------------------------------------
   ray(o, d, max) { let t = Infinity; for (const c of this.caps) t = Math.min(t, rayCapsule(o, d, c.wa, c.wb, c.r, Math.min(max, t))); return t; }
   dist(p) { let m = 1e9; for (const c of this.caps) { const d = segDist(p, c.wa, c.wb, _a) - c.r; if (d < m) { m = d; this.cn = this.cn || V(); this.cn.subVectors(p, _a).normalize(); } } return m; }
+  /** Bring a patch of skin or spines up to date with the current pose. */
+  posed(P) { P.v.forEach((i, j) => P.mesh.localToWorld(P.mesh.getVertexPosition(i, P.w[j]))); return P; }
+  /** Nearest point where the segment from `o`, `len` metres along unit `d`, meets a posed patch, or null. */
+  strike(P, o, d, len) { _ray.origin.copy(o); _ray.direction.copy(d); let r = null; const W = P.w, t = P.tri; for (let i = 0; i < t.length; i += 3) if (_ray.intersectTriangle(W[t[i]], W[t[i + 1]], W[t[i + 2]], false, _rt)) { const l = _rt.distanceTo(o); if (l < len) { len = l; r = _rh.copy(_rt); } } return r; }
+  /** Do any spines cross the straight line from a to b? */
+  blocked(s, a, b) { const l = _fa.subVectors(b, a).length(); return !!this.strike(s.spine, a, _fa.divideScalar(l), l); }
+  /** Footing at a wound, on the skin as it is posed right now: `w` the wound, `n` out of the skin, `f` the way to face along it (uphill, turned by `turn`), `c` a spot `back` metres behind the wound, and `on(p)`, which drops a point onto the skin. */
+  footing(s, back, turn = 0) {
+    const F = this.foothold ??= { w: V(), n: V(), f: V(), c: V() }; this.root.updateMatrixWorld(true); const K_ = this.posed(s.skin), P = K_.w, tri = K_.tri;
+    F.on = p => { const r = this.strike(K_, _fb.copy(p).addScaledVector(F.n, 24), _fa.copy(F.n).negate(), 60); if (r) p.copy(r); return p; };
+    F.n.copy(s.wn); F.on(F.w.copy(s.w)); const n = _fn.set(0, 0, 0); for (let i = 0; i < tri.length; i += 3) { const a = P[tri[i]]; if (a.distanceTo(F.w) > 18) continue; n.add(_fa.subVectors(P[tri[i + 1]], a).cross(_fb.subVectors(P[tri[i + 2]], a))); } if (n.lengthSq() > 0) F.n.copy(n.normalize());
+    F.f.copy(Y).addScaledVector(F.n, -F.n.y); if (F.f.length() < .08) F.f.set(-s.wn.x, 0, -s.wn.z).addScaledVector(F.n, F.n.x * s.wn.x + F.n.z * s.wn.z); F.f.normalize().applyAxisAngle(F.n, turn); F.on(F.c.copy(F.w).addScaledVector(F.f, -back)); return F;
+  }
   // --- brain ---------------------------------------------------------------
   update(dt, pl, active) {
     this.time += dt; this.u.uT.value = this.time; this.u.uHit.value.w *= Math.exp(-7 * dt); this.jolt *= Math.exp(-2.5 * dt); this.roar = damp(this.roar, this.roarT > 0 ? 1 : 0, 3.5, dt); this.roarT = Math.max(0, (this.roarT || 0) - dt);
-    const stag = this.stag > 0; this.crouch = damp(this.crouch, stag && !this.dying ? 1 : 0, stag ? 2.4 : 1.2, dt); this.u.uWard.value = damp(this.u.uWard.value, this.ward, 5, dt); this.u.uHeat.value = damp(this.u.uHeat.value, .28 + this.round * .28 + (stag ? .35 : 0) + (this.atk ? .2 : 0), 2, dt);
+    const stag = this.stag > 0; this.crouch = damp(this.crouch, stag && !this.dying ? 1 : 0, stag ? 2.4 : 1.2, dt); this.u.uWard.value = damp(this.u.uWard.value, this.ward, 5, dt); this.u.uClose.value = damp(this.u.uClose.value, this.g.pl?.attached ? 1 : 0, 6, dt); /* wounds glow less while the mech stands over one */ this.u.uHeat.value = damp(this.u.uHeat.value, .28 + this.round * .28 + (stag ? .35 : 0) + (this.atk ? .2 : 0), 2, dt);
     if (this.dying) { this.dead = Math.min(1, this.dead + dt * .13); this.u.uDead.value = smooth(.55, 1, this.dead); }
     this.toModel(pl, _pm); const d = Math.hypot(_pm.x, _pm.z), ang = Math.atan2(_pm.x, _pm.z);
     // heading and walk
@@ -190,4 +206,4 @@ export class Titan {
   bite(t) { if (t > 0 && t < .8) { this.jawT = -.1; this.jawK = 20; } }
   nova(pl, r) { r *= K; const c = _b.copy(this.pos).setY(200 * K); this.fx.ring(_a.copy(this.pos).setY(90 * K), r * 1.7, 240 * K, 1.1, [.8, .5, 3]); this.fx.glow(c, 420 * K, [1.2, .7, 3.5], .3); this.fx.quake(2, c); this.g.audio.slam(c); if (Math.hypot(pl.x - this.pos.x, pl.z - this.pos.z) < r + 40 && pl.y < 460 * K) this.g.hurt(18, _c.subVectors(pl, c).setY(20).setLength(210)); }
 }
-const _q = Q(), _q1 = Q(), _m = new T.Matrix4(), _x = V(), _y = V(), _z = V(), _t = V(), _t2 = V(), _pl = V(), _mid = V(), _end = V(), _rp = V(), _d1 = V(), _d2 = V(), _pv = V(), _a = V(), _b = V(), _c = V(), _pm = V();
+const _ray = new T.Ray(), _rh = V(), _rt = V(), _fn = V(), _fa = V(), _fb = V(), _q = Q(), _q1 = Q(), _m = new T.Matrix4(), _x = V(), _y = V(), _z = V(), _t = V(), _t2 = V(), _pl = V(), _mid = V(), _end = V(), _rp = V(), _d1 = V(), _d2 = V(), _pv = V(), _a = V(), _b = V(), _c = V(), _pm = V();
