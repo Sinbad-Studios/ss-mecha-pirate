@@ -2,6 +2,8 @@
 import * as T from '../lib/three.js';
 import { PLAN } from './layout.js';
 import { V, rnd } from './util.js';
+/** The mech's two layers. Damage drains the shield first and the rest goes to the armour. `wait`: seconds without a hit before the shield starts to refill, `regen`: how much a second. Armour never refills by itself. */
+export const VITAL = { armour: 50, shield: 50, wait: 4, regen: 2.5 };
 /** Tuning. `from` and `to` are how far from the island's centre they land, `reach` how near the mech has to come, in metres. */
 export const PACK = { n: 3, heal: 25, reach: 24, from: PLAN.crater + 150, to: PLAN.cityR - 110, boss: 260 };
 const SIZE = 10, GREEN = [.12, 2.6, .7], _p = V();
@@ -28,8 +30,8 @@ export class Packs {
   update(dt) {
     const g = this.g, p = g.pl; this.u.t.value = g.time; if (g.state !== 'fight' || p.hp <= 0) return;
     for (const k of this.list) if (k.on && k.w.distanceTo(p.pos) < PACK.reach) {
-      if (p.hp >= 100) { if (g.time - (this.full ?? -9) > 4) { this.full = g.time; g.hud.message('ARMOUR FULL', 'Come back when you are damaged', 1.6, 'small'); } continue; }
-      const h = Math.min(PACK.heal, 100 - p.hp); p.hp += h; k.on = k.o.visible = false; g.audio.repair(); g.hud.message(`ARMOUR +${Math.max(1, Math.round(h))}`, '', 1.6, 'small'); g.fx.ring(k.p, 60, 10, .6, [.1, 1.5, .5]); g.fx.glow(p.pos, 34, GREEN, .25); g.fx.sparks(k.w, 34, 60, { r: .4, g: 6, b: 1.8 });
+      if (p.hp >= VITAL.armour) { if (g.time - (this.full ?? -9) > 4) { this.full = g.time; g.hud.message('ARMOUR FULL', 'Come back when you are damaged', 1.6, 'small'); } continue; }
+      const h = Math.min(PACK.heal, VITAL.armour - p.hp); p.hp += h; k.on = k.o.visible = false; g.audio.repair(); g.hud.message(`ARMOUR +${Math.max(1, Math.round(h))}`, '', 1.6, 'small'); g.fx.ring(k.p, 60, 10, .6, [.1, 1.5, .5]); g.fx.glow(p.pos, 34, GREEN, .25); g.fx.sparks(k.w, 34, 60, { r: .4, g: 6, b: 1.8 });
     }
   }
 }

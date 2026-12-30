@@ -12,7 +12,7 @@ import { TOUCH, texUrl } from './device.js';
 import { loadSkins } from './skins.js';
 import { Touch } from './touch.js';
 import { Helis } from './heli.js';
-import { Packs } from './health.js';
+import { VITAL, Packs } from './health.js';
 import { thrown } from './impact.js';
 import { Abilities } from './abilities.js';
 import { CRUISE, K, V, clamp, lerp, damp, smooth, rnd, angDiff, segDist, dampV, pick } from './util.js';
@@ -90,7 +90,7 @@ class Game {
   /** Send the sun to where it belongs in this round. */
   nightfall(now) { this.eng.dusk.stage(this.titan.round + (this.titan === this.kraken ? 3 : 0), now); }
   reset(r) {
-    const p = this.pl; Object.assign(p, { hp: 100, nos: 100, nosOn: 0, nosLock: false, nosWait: 0, knock: 0, limp: 0, kick: 0, dcd: 0, mis: 8, inv: 1.5, dodge: 0, attached: null, boost: 0, fireT: 0, side: 0, grounded: false, atT: 0, zap: 0, held: null, perch: null, run: null, runCd: 0, glide: 0, dose: 0, rad: 0, gcd: 0, alarm: 0 }); p.pos.copy(this.start); p.vel.set(0, 0, 0); p.yaw = Math.atan2(-this.start.x, -this.start.z); p.pitch = .12; this.shots = []; this.bolts = []; this.miss = []; this.locks = []; this.grap = null; this.stagMax = WOUND.stun; this.spread = 0; this.slow = 1; this.stop = 0; this.mech.setChain(null); this.ab.reset();
+    const p = this.pl; Object.assign(p, { hp: VITAL.armour, sh: VITAL.shield, shT: 0, nos: 100, nosOn: 0, nosLock: false, nosWait: 0, knock: 0, limp: 0, kick: 0, dcd: 0, mis: 8, inv: 1.5, dodge: 0, attached: null, boost: 0, fireT: 0, side: 0, grounded: false, atT: 0, zap: 0, held: null, perch: null, run: null, runCd: 0, glide: 0, dose: 0, rad: 0, gcd: 0, alarm: 0 }); p.pos.copy(this.start); p.vel.set(0, 0, 0); p.yaw = Math.atan2(-this.start.x, -this.start.z); p.pitch = .12; this.shots = []; this.bolts = []; this.miss = []; this.locks = []; this.grap = null; this.stagMax = WOUND.stun; this.spread = 0; this.slow = 1; this.stop = 0; this.mech.setChain(null); this.ab.reset();
     this.mech?.rag.stop(); this.titan.dying = false; this.titan.torn = null; this.titan.reset(); this.titan.raiseWard(r); this.markUsed(); this.titan.hp = MAXHP; this.nightfall(true); this.cam.init = false; this.eng.fx.sat = 1; this.eng.fx.damage = 0; this.eng.fx.ink = 0;
   }
   /** Progress number and label for the playtest platform: 1 to 3 the titan, 5 to 7 the second boss. */
@@ -106,8 +106,16 @@ class Game {
     for (let i = 0; i < n && this.bolts.length < 220; i++) { const an = (i + turn + rnd(-.35, .35)) / n * Math.PI * 2, el = .22 + 1.1 * ((i * .618 + turn) % 1), sp = rnd(135, 235), c = Math.cos(el) * sp, x = Math.sin(an), z = Math.cos(an); this.bolts.push({ p: V(p.x + x * 40, p.y, p.z + z * 40), v: V(x * c, Math.sin(el) * sp, z * c), t: 0, r: rnd(4, 11), dmg: 14, home: 0, s: rnd(9), tr: rnd(0, .1) }); }
   }
   lob(p, pl, i) { const f = rnd(2.4, 3.6), aim = _a.copy(pl).addScaledVector(this.pl.vel, f * .55).add(_b.set(rnd(-55, 55), rnd(-25, 25), rnd(-55, 55)).multiplyScalar(i ? 1 : .1)); const v = aim.sub(p).divideScalar(f); v.y += 13 * f; this.bolts.push({ p: p.clone(), v: v.clone(), t: 0, r: rnd(5.5, 10), dmg: 14, home: 0, s: rnd(9), tr: 0 }); }
+  /** Take damage off the shield, then the armour. Returns what reached the armour. */
+  wear(d) {
+    const p = this.pl, s = Math.min(p.sh, d); p.sh -= s; p.hp -= d - s; p.shT = VITAL.wait; this.stats.dmg += d; if (s <= 0) return d;
+    if (p.sh > 0) { if (this.audio.shield()) this.fx.glow(p.pos, 26, [.35, 1.1, 3], .16); } else { this.audio.shieldDown(); this.fx.ring(p.pos, 34, 5, .5, [.4, 1.3, 3.2]); this.fx.glow(p.pos, 44, [.5, 1.5, 4], .22); this.fx.sparks(p.pos, 26, 60, { r: 1, g: 3, b: 9 }); if (p.hp > 0) this.hud.message('SHIELD DOWN', 'It refills when you stop getting hit', 1.8, 'small'); }
+    return d - s;
+  }
+  /** The shield refills by itself once nothing has hit the mech for a while. */
+  recharge(dt) { const p = this.pl; if (p.hp <= 0 || (p.shT -= dt) > 0 || p.sh >= VITAL.shield) return; if (p.sh <= 0) this.audio.shieldUp(); p.sh = Math.min(VITAL.shield, p.sh + VITAL.regen * dt); }
   hurt(d, kb, cont) {
-    const p = this.pl; if (this.state !== 'fight' || p.inv > 0 || this.god || this.ab.blocks()) { return false; } if (!cont) { p.inv = .7; this.eng.fx.flash = .12; this.fx.quake(1.5); this.fx.sparks(p.pos, 24, 45); this.fx.boom(p.pos, 7, { nosmoke: 1 }); } p.hp -= d; this.stats.dmg += d; this.eng.fx.damage = 1; this.mech.u.uB.value = .5; this.audio.hurt(); if (kb) { this.detach(); p.vel.add(kb); } if (p.hp <= 0) { p.hp = 0; this.die(); } return true;
+    const p = this.pl; if (this.state !== 'fight' || p.inv > 0 || this.god || this.ab.blocks()) { return false; } if (!cont) { p.inv = .7; this.eng.fx.flash = .12; this.fx.quake(1.5); this.fx.sparks(p.pos, 24, 45); this.fx.boom(p.pos, 7, { nosmoke: 1 }); } if (this.wear(d) > 0) { this.eng.fx.damage = 1; this.mech.u.uB.value = .5; this.audio.hurt(); } if (kb) { this.detach(); p.vel.add(kb); } if (p.hp <= 0) { p.hp = 0; this.die(); } return true;
   }
   die() { if (this.pl.held) this.titan.cancel(); this.detach(); this.fx.boom(this.pl.pos, 24); this.audio.boom(null, 1.2); this.setState('dead'); this.titan.roarT = 3; this.audio.roar(this.titan.mouth(), 1.2); window.Playtest?.progress(this.stage(this.titan.round)[0], 'Lost'); }
   /** Damage at `p`: to the wound `w` being cut, or else, from range, to the open wound nearest to p. */
@@ -121,17 +129,17 @@ class Game {
     const n = t.wounds.length; if (!n) return this.roundClear(); this.audio.roar(t.mouth(), .8); this.detach(150); this.pl.inv = Math.max(this.pl.inv, .8); this.stop = .12; t.stag += WOUND.more; this.stagMax = Math.max(this.stagMax, t.stag); this.hud.message(n + (n > 1 ? ' WOUNDS LEFT' : ' WOUND LEFT'), 'Grapple the next one', 2, 'gold');
   }
   roundClear() {
-    const t = this.titan; this.detach(); if (t.round < 2) { const r = t.round + 1; this.packs.scatter(); t.hp = MAXHP; t.torn = null; t.raiseWard(r); this.nightfall(); this.markUsed(); t.roarT = 3; this.audio.roar(t.mouth(), 1.2); t.jolt = 2; t.nova(this.pl.pos, 0); this.pl.vel.add(_a.subVectors(this.pl.pos, t.pos).setY(60).setLength(170)); this.pl.inv = 2.5; this.pl.hp = Math.min(100, this.pl.hp + 45); this.slow = .25; t.cd = 4; this.hud.message(t.say.start[r], t.say.next[r], 4, 'ward'); window.Playtest?.progress(...this.stage(r)); }
+    const t = this.titan; this.detach(); if (t.round < 2) { const r = t.round + 1; this.packs.scatter(); t.hp = MAXHP; t.torn = null; t.raiseWard(r); this.nightfall(); this.markUsed(); t.roarT = 3; this.audio.roar(t.mouth(), 1.2); t.jolt = 2; t.nova(this.pl.pos, 0); this.pl.vel.add(_a.subVectors(this.pl.pos, t.pos).setY(60).setLength(170)); this.pl.inv = 2.5; this.pl.hp = Math.min(VITAL.armour, this.pl.hp + 45); this.slow = .25; t.cd = 4; this.hud.message(t.say.start[r], t.say.next[r], 4, 'ward'); window.Playtest?.progress(...this.stage(r)); }
     else { t.dying = true; t.hp = 0; t.stag = 0; t.dead = 0; this.bolts.length = 0; this.slow = .2; this.eng.fx.flash = .7; this.pl.vel.add(_a.subVectors(this.pl.pos, t.pos).setY(40).setLength(150)); t.roarT = 5; this.audio.roar(t.mouth(), 1.6); this.setState('kill'); window.Playtest?.progress(t === this.kraken ? 8 : 4, t.name + ' down'); }
   }
   hitNode(n, d, sword) { if (!n.alive) return; if (n.steel && !sword) { /* armoured: shots ring off it */ this.audio.hit(true); this.fx.glow(n.w, 26, [5, .5, .3], .08); if (this.time - (this.steelT ?? -9) > 6) { this.steelT = this.time; this.hud.message('SWORD ONLY', 'The red wardstone shrugs off guns. Grapple to it and cut', 2.4, 'small'); } return; } n.hp -= d; n.u.h.value = 1; this.hud.hitT = .12; this.audio.hit(false); if (n.hp > 0) return; n.alive = false; n.o.visible = false; const t = this.titan; t.nodeDown?.(n); this.fx.boom(n.w, 40); this.fx.glow(n.w, 340, [2, 1.2, 6], .5); this.fx.sparks(n.w, 60, 95, { r: 3, g: 2, b: 9, size: .9, life: 1.6 }); this.fx.chunks(n.w, 8, 34, 1.6); this.fx.quake(1.2, n.w); this.audio.shatter(); this.audio.roar(t.mouth(), .6); t.roarT = 1; t.jolt = 1; this.stop = .07; const left = t.nodes.filter(q => q.alive).length; if (!left) this.breakWard(); else this.hud.message(`${left} ${left > 1 ? t.say.stones : t.say.stone} LEFT`, '', 1.4, 'small'); }
-  breakWard() { const t = this.titan; t.ward = 0; t.cancel(); $('warn').classList.remove('on'); t.stag = this.stagMax = WOUND.stun; t.jolt = 2.2; t.roarT = 2; this.wardBlast(t.site.chest.w); this.fx.quake(2.8); this.audio.slam(null); this.audio.wardBlast(); this.audio.roar(t.mouth()); this.slow = .35; this.pl.hp = Math.min(100, this.pl.hp + 20); const ks = WOUNDS[t === this.kraken ? 'kraken' : 'gravemaw'][t.round]; ks.forEach((k, i) => { const s = t.site[k]; s.slot = i; if (!t.torn) s.hp = s.max = MAXHP / ks.length; if (s.hp > 0) t.u.uW.value[i].set(s.p.x, s.p.y, s.p.z, 11); });
+  breakWard() { const t = this.titan; t.ward = 0; t.cancel(); $('warn').classList.remove('on'); t.stag = this.stagMax = WOUND.stun; t.jolt = 2.2; t.roarT = 2; this.wardBlast(t.site.chest.w); this.fx.quake(2.8); this.audio.slam(null); this.audio.wardBlast(); this.audio.roar(t.mouth()); this.slow = .35; this.pl.hp = Math.min(VITAL.armour, this.pl.hp + 20); const ks = WOUNDS[t === this.kraken ? 'kraken' : 'gravemaw'][t.round]; ks.forEach((k, i) => { const s = t.site[k]; s.slot = i; if (!t.torn) s.hp = s.max = MAXHP / ks.length; if (s.hp > 0) t.u.uW.value[i].set(s.p.x, s.p.y, s.p.z, 11); });
     t.torn = true; t.wounds = ks.map(k => t.site[k]).filter(s => s.hp > 0); const n = t.wounds.length; this.hud.message('WARD DOWN', n > 1 ? `Grapple and cut open all ${n} wounds` : 'One wound left. Grapple it and finish the cut', 3.2, 'gold'); } // wounds already closed this round stay closed if the ward came back
   detach(v) { const p = this.pl; p.perch = null; if (p.run) { p.run = null; p.runCd = .4; } if (p.attached) { p.vel.copy(p.attached.wn).multiplyScalar(v || 90).setY(p.vel.y + 25); p.attached = null; } this.grap = null; this.mech.setChain(null); }
   // --- frame ---
   tick(raw) {
     const a = this.inp.poll(raw); if (this.paused) { if (a.pause) { $('resume').click(); } return; } if (a.pause && this.state === 'fight') return this.pause(true);
-    this.slow = damp(this.slow, this.state === 'kill' && this.st < 6 ? .45 : 1, 1.3, raw); let dt = raw * this.slow; if (this.stop > 0) { this.stop -= raw; dt *= .06; } this.time += dt; this.st += raw; const f = this.eng.fx; f.flash *= Math.exp(-7 * raw); f.damage = damp(f.damage, this.pl.hp < 30 && this.state === 'fight' ? .35 + .15 * Math.sin(this.time * 6) : 0, 4, raw);
+    this.slow = damp(this.slow, this.state === 'kill' && this.st < 6 ? .45 : 1, 1.3, raw); let dt = raw * this.slow; if (this.stop > 0) { this.stop -= raw; dt *= .06; } this.time += dt; this.st += raw; const f = this.eng.fx; f.flash *= Math.exp(-7 * raw); f.damage = damp(f.damage, this.pl.hp + this.pl.sh < 30 && this.state === 'fight' ? .35 + .15 * Math.sin(this.time * 6) : 0, 4, raw);
     if (this.state === 'fight') this.stats.t += dt; const act = this.state === 'fight'; this.titan.update(dt, this.pl.pos, act); if (act) this.player(dt, a, raw); else this.scene(dt, raw, a); this.helis.update(dt, this); this.packs.update(dt); thrown(this, dt); this.audio.chop(this.helis.near); this.projectiles(dt); this.ab.update(dt); this.fx.update(dt); this.eng.dusk.update(raw, this.titan.glow); this.city.update(dt, this.eng.camera.position); this.camera(raw); this.ash.material.uniforms.c.value.copy(this.eng.camera.position); this.ash.material.uniforms.t.value = this.time; this.hud.draw(this, raw); if (this.touch && act) this.touch.draw(); const sp = clamp(this.pl.vel.length() / 170); this.audio.frame(act ? sp : .1, act ? this.pl.boost : 0, act ? (this.titan.stag > 0 ? 1 : .65) : this.state === 'intro' ? .4 : 0); _a.subVectors(this.titan.pos, this.pl.pos).setY(0).clampLength(0, 500).add(this.pl.pos); this.eng.render(raw, _a); /* shadows cover both fighters */
   }
   aim() {
@@ -152,7 +160,7 @@ class Game {
     if (a.focus) { this.foc = !this.foc; } if (this.foc && !p.attached) { const c = t.stag > 0 ? (this.gt || t.wounds[0]) : (t.nodes.filter(n => n.alive).sort((x, y) => x.w.distanceTo(p.pos) - y.w.distanceTo(p.pos))[0]); if (c) { _a.subVectors(c.w, this.eng.camera.position); p.yaw += angDiff(p.yaw, Math.atan2(_a.x, _a.z)) * (1 - Math.exp(-3.2 * raw)); p.pitch = damp(p.pitch, Math.atan2(_a.y, Math.hypot(_a.x, _a.z)), 3.2, raw); } }
     this.touch?.assist(raw); this.aim(); let boost = 0;
     if (t.stag > 0) { /* wounds open: no cooldown */ this.hooked = 0; p.gcd = 0; } else if (this.grap) this.hooked = 1; else if (this.hooked) { this.hooked = 0; p.gcd = this.god ? 1 : GRAPPLE.cool; } else p.gcd = Math.max(0, p.gcd - raw);
-    this.radiation(dt); if (this.state !== 'fight') return;
+    this.recharge(dt); this.radiation(dt); if (this.state !== 'fight') return;
     if (p.attached) this.cutting(dt, a, raw);
     else {
       const f = _f.set(Math.sin(p.yaw), 0, Math.cos(p.yaw)), r = _r.set(-f.z, 0, f.x), w = _w.set(0, 0, 0).addScaledVector(f, a.my).addScaledVector(r, a.mx); if (a.my > .1) w.y += Math.sin(p.pitch) * a.my * .75; w.y += a.up * .9; const mv = w.length(); if (mv > 1) w.divideScalar(mv); if (a.nosHit && !p.nosLock && p.nos > NOS.kickCost) { p.nosOn = 1; p.kick = 1; p.nos -= NOS.kickCost; const q = _c.copy(mv > .1 ? w : f); if (mv <= .1) q.y = Math.sin(p.pitch); q.normalize(); p.vel.addScaledVector(q, NOS.kick); this.audio.nos(); this.fx.shake = Math.max(this.fx.shake, .9); this.fx.ring(p.pos, 26, 3, .35, [.2, 1.1, 1.3], q.negate()); this.fx.glow(p.pos, 22, [.5, 1.8, 2.2], .12); this.fx.smoke(p.pos, 8, 4, { c: .8, life: .8, a: .4 }); }
@@ -235,12 +243,12 @@ class Game {
   }
   /** Where a claw thrown from the mech at `q` ends up. */
   firstHit(q) { const p = this.pl.pos, L = _a.subVectors(q, p).length(); _a.divideScalar(L || 1); return p.clone().addScaledVector(_a, Math.min(L, Math.max(4, Math.min(this.city.ray(p, _a, L), this.titan.ray(p, _a, L))))); }
-  /** Armour under 20: a siren, and red light pulsing in time with it (see the HUD). */
-  alarm(raw) { const p = this.pl; if (p.hp >= 20 || p.hp <= 0) { p.alarm = 0; return; } const b = p.alarm || 0; p.alarm = b + raw / .64; if (!b || Math.floor(b) !== Math.floor(p.alarm)) this.audio.alarm(); }
+  /** Armour and shield together under 20: a siren, and red light pulsing in time with it (see the HUD). */
+  alarm(raw) { const p = this.pl; if (p.hp + p.sh >= 20 || p.hp <= 0) { p.alarm = 0; return; } const b = p.alarm || 0; p.alarm = b + raw / .64; if (!b || Math.floor(b) !== Math.floor(p.alarm)) this.audio.alarm(); }
   /** Radiation from the ward. A quick visit costs little; staying close does not. */
   radiation(dt) {
     const p = this.pl, t = this.titan, near = RAD.on && t.ward && !p.held && t.dist(p.pos) < RAD.reach; p.dose = clamp((p.dose || 0) + (near ? dt / RAD.build : -dt / RAD.clear)); p.rad = damp(p.rad || 0, near ? 1 : 0, near ? 7 : 4, dt);
-    if (!near) return; if (Math.random() < dt * (7 + 26 * p.dose)) this.audio.geiger(); if (this.god || this.ab.blocks()) return; const d = lerp(...RAD.dmg, p.dose) * dt; p.hp -= d; this.stats.dmg += d; if (p.hp <= 0) { p.hp = 0; this.die(); }
+    if (!near) return; if (Math.random() < dt * (7 + 26 * p.dose)) this.audio.geiger(); if (this.god || this.ab.blocks()) return; const d = lerp(...RAD.dmg, p.dose) * dt; this.wear(d); if (p.hp <= 0) { p.hp = 0; this.die(); }
   }
   /** The red wardstone, when the blade can reach it. The fire button cuts then. */
   nearRed() { return this.titan.nodes.find(n => n.alive && n.steel && n.w.distanceTo(this.pl.pos) < RED.reach + 15); }
@@ -290,7 +298,7 @@ class Game {
   }
   /** The second boss comes up where the first went down. */
   rise() {
-    const at = this.gravemaw.pos.clone(), p = this.pl; this.setBoss(2); this.gravemaw.root.visible = true; this.gravemaw.dying = false; this.titan.reset(true); this.titan.pos.set(at.x, 0, at.z); for (const l of this.titan.legs) this.titan.home(l, l.foot); this.titan.fresh = true; Object.assign(p, { hp: 100, nos: 100, nosLock: false, mis: 8, limp: 0, knock: 0 }); this.ab.reset(); this.miss = []; this.shots = []; this.locks = []; this.k1 = 0; this.r1 = 0; this.torn = null; this.nightfall(); this.setState('rise');
+    const at = this.gravemaw.pos.clone(), p = this.pl; this.setBoss(2); this.gravemaw.root.visible = true; this.gravemaw.dying = false; this.titan.reset(true); this.titan.pos.set(at.x, 0, at.z); for (const l of this.titan.legs) this.titan.home(l, l.foot); this.titan.fresh = true; Object.assign(p, { hp: VITAL.armour, sh: VITAL.shield, shT: 0, nos: 100, nosLock: false, mis: 8, limp: 0, knock: 0 }); this.ab.reset(); this.miss = []; this.shots = []; this.locks = []; this.k1 = 0; this.r1 = 0; this.torn = null; this.nightfall(); this.setState('rise');
   }
   /** Non-interactive states: title, intro, death, kill, victory. */
   scene(dt, raw, a) {

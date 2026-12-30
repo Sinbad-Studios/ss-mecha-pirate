@@ -81,6 +81,10 @@ export class Audio {
   reflect() { if (!this.ok('rf', 50)) return; this.tone(1200, .3, .1, 'triangle', undefined, 7000, this.rv, .002, 2300); this.noise(.12, .3, 5000, 1200, 'bandpass', 2, .4); }
   deny() { if (this.ok('dn', 150)) this.tone(170, .14, .1, 'square', undefined, 700, undefined, .002, 120); }
   dodge() { if (this.c) { this.noise(.45, .4, 320, 1700, 'bandpass', .8, .2); this.noise(.4, .7, 420, 90, 'lowpass', .8, .1, this.br, .02); } }
+  /** The shield taking a hit, giving out, and coming back. */
+  shield() { if (!this.ok('sh', 160)) return false; this.tone(520, .28, .22, 'triangle', undefined, 5000, this.rv, .002, 210); this.noise(.16, .5, 3600, 700, 'bandpass', 1.6, .3); this.thud(.5, 40, .25); return true; }
+  shieldDown() { if (!this.c) return; this.tone(900, .55, .3, 'sawtooth', undefined, 3200, this.rv, .002, 70); this.noise(.5, 1, 6000, 400, 'bandpass', 1.2, .5); this.thud(.9, 34, .4); }
+  shieldUp() { if (!this.c) return; const t = this.c.currentTime; this.tone(260, .6, .16, 'triangle', t, 4000, this.rv, .08, 780); this.tone(1040, .4, .08, 'sine', t + .3, 7000, this.rv, .02); }
   hurt() { if (!this.ok('hu', 160)) return; this.thud(1, 34, .5); this.noise(.5, 1.4, 900, 70, 'lowpass', .8, .4, this.br, .002); this.noise(.14, .6, 2000, 240); this.duck(.35, .35); }
   charge(p, d) { if (!this.c) return; const a = this.at(p, 700); this.tone(60, d, .3 * a, 'sawtooth', undefined, 900, this.rv, d * .8, 420); this.noise(d, .4 * a, 200, 3200, 'bandpass', 2, .6, this.nz, d * .8); }
   beam(p, d) { if (!this.c) return; const a = this.at(p, 700); this.noise(d + .6, 1.1 * a, 1500, 700, 'lowpass', 1, .8, this.br, .05); this.tone(88, d + .3, .4 * a, 'sawtooth', undefined, 700, undefined, .03, 74); this.tone(131, d + .3, .16 * a, 'square', undefined, 900, this.rv, .03, 112); }
