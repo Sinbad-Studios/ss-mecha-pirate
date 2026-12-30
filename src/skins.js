@@ -1,6 +1,6 @@
 // What the buildings are made of: scanned wall materials (tools/skins.mjs) under paint picked per building, and tinted glass.
 import * as T from '../lib/three.js';
-import { LITE, texUrl } from './device.js';
+import { LITE, EXTRAS, texUrl } from './device.js';
 /** Order of the scans in assets/tex/skins.webp. */
 const LAYERS = ['plaster', 'brick', 'tile', 'panel', 'concrete'];
 /** size: metres one scan covers. metal, rough, bump: how it takes the light. low and tall: how often low blocks and towers wear it. paint: colours, any of which a building may get. */
@@ -27,8 +27,9 @@ export function greyOf(g) {
   for (let i = 0; i < n; i += 9) { const [q, r, s] = [0, 1, 2].map(k => x ? x.getX(i + k) : i + k), k = u.getX(q); if (k > .6 && k < 1.4) continue; a.fromBufferAttribute(p, q); b.fromBufferAttribute(p, r).sub(a); d.fromBufferAttribute(p, s).sub(a); const w = b.cross(d).length(); A += w; S += w * (c.getX(q) * .3 + c.getY(q) * .59 + c.getZ(q) * .11); }
   return Math.max(.08, S / A);
 }
-/** The scans as one array texture. */
+/** The scans as one array texture, or null when they are switched off. */
 export async function loadSkins() {
+  if (!EXTRAS) return null;
   const img = new Image(); img.src = texUrl('skins'); await img.decode(); const N = LITE ? 256 : 512, L = LAYERS.length, cv = document.createElement('canvas'); cv.width = N * 3; cv.height = N * L; const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, N * 3, N * L);
   const s = x.getImageData(0, 0, N * 3, N * L).data, d = new Uint8Array(N * N * L * 4); for (let y = 0, o = 0; y < N * L; y++) for (let i = 0; i < N; i++, o += 4) { const q = (y * N * 3 + i) * 4; d[o] = s[q]; d[o + 1] = s[q + N * 4]; d[o + 2] = s[q + N * 8]; d[o + 3] = 255; }
   const t = new T.DataArrayTexture(d, N, N, L); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = LITE ? 2 : 8; t.needsUpdate = true; return t;

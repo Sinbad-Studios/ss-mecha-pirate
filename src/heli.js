@@ -1,12 +1,13 @@
 // Helicopters circling the fight: army Chinooks (model) and news crews (built here, livery painted on a canvas).
 import * as T from '../lib/three.js';
-import { V, clamp, damp, rnd, pick, angDiff, segDist } from './util.js';
-import { LITE } from './device.js';
+import { V, clamp, lerp, damp, smooth, rnd, pick, angDiff, segDist } from './util.js';
+import { LITE, EXTRAS } from './device.js';
 import { smash } from './impact.js';
 const U = v => ({ value: v }), Q1 = new T.Quaternion(), E1 = new T.Euler(0, 0, 0, 'YXZ'), M0 = new T.Matrix4(), M1 = new T.Matrix4(), M2 = new T.Matrix4(), a_ = V(), b_ = V(), c_ = V(), one = V(1, 1, 1);
 const REACH = 400; // how close, in metres, the titan's hand can still get to one
 const ARMY = 1.75, NEWS = 1.9; // drawn a little over life size so they read against an 800 m titan
 const GUNS = { rest: [4, 8], burst: [14, 22], gap: .055, long: 20, speed: 750, reach: 950, spread: .011 }; // army door guns, for show only: seconds between bursts, rounds in one, seconds between rounds, tracer length, m/s, metres
+const LAMP = { lights: EXTRAS ? 4 : 0, wide: .09, reach: 1100, power: [2, 34], mech: .2, beam: [.2, .8] }; // searchlights: how many really light what they hit (EXTRAS in device.js turns them off), radius per metre, metres, strength at golden hour and at night (the bosses' hides are very dark), and the share of it for the bright mech
 const Z0 = -7.4, Z1 = 3.1, Y0 = -1.1, Y1 = 1.7; // extent of the news hull in metres, and of its livery
 
 /** Hull lofted through superellipse sections [z, centre y, half width, half height]. */
@@ -63,7 +64,8 @@ export class Helis {
     const nm = new T.MeshStandardMaterial({ map: paint(), roughness: .32, metalness: .15, envMapIntensity: 1.1 }), bm = new T.MeshStandardMaterial({ color: 0x15171a, roughness: .5 });
     this.news = { n: nn, sc: NEWS, draw: [[inst(newsHull(), nm, nn, 1), V()], [inst(blades(3, 5.3, .3), bm, nn, 1), V(0, 2, 0), 30], [inst(flat(5.35), disc, nn), V(0, 2.06, 0)], [inst(blades(2, .9, .14).rotateZ(Math.PI / 2), bm, nn), V(.24, .62, -7), 60, 1]], nav: [[1.1, -.2, .2], [-1.1, -.2, .2], [0, -1, -1], [0, 1.8, -7]], lamp: V(0, -1, 2.3) };
     // searchlights
-    const cg = new T.CylinderGeometry(1, .02, 1, 28, 1, true).translate(0, .5, 0).rotateX(Math.PI / 2); this.beams = new T.InstancedMesh(cg, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, vertexShader: `varying float z,f;void main(){z=position.z;vec3 n=normalize(normalMatrix*mat3(instanceMatrix)*vec3(normalize(position.xy+1e-5),0.));vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);f=abs(dot(n,normalize(-p.xyz)));gl_Position=projectionMatrix*p;}`, fragmentShader: `varying float z,f;void main(){float k=pow(clamp(1.-z,0.,1.),1.6)*pow(clamp(f,0.,1.),2.4);gl_FragColor=vec4(vec3(1.,.93,.78)*k*.42,1.);}` }), n); this.beams.frustumCulled = false; this.S.add(this.beams);
+    const cg = new T.CylinderGeometry(1, .02, 1, 28, 1, true).translate(0, .5, 0).rotateX(Math.PI / 2); this.beams = new T.InstancedMesh(cg, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { k: this.glare = U(.4) }, vertexShader: `varying float z,f;void main(){z=position.z;vec3 n=normalize(normalMatrix*mat3(instanceMatrix)*vec3(normalize(position.xy+1e-5),0.));vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);f=abs(dot(n,normalize(-p.xyz)));gl_Position=projectionMatrix*p;}`, fragmentShader: `uniform float k;varying float z,f;void main(){float a=pow(clamp(1.-z,0.,1.),1.1)*pow(clamp(f,0.,1.),2.4);gl_FragColor=vec4(vec3(1.,.93,.78)*a*k,1.);}` }), n); this.beams.frustumCulled = false; this.S.add(this.beams);
+    this.spots = list.slice(0, LAMP.lights).map(h => { const l = new T.SpotLight(0xfff0d2, 0, 0, Math.atan(LAMP.wide * 1.05), .55, 0); h.spot = l; this.S.add(l, l.target); return l; });
     // tracer rounds
     this.rounds = []; this.tracer = new T.InstancedMesh(new T.CapsuleGeometry(.26, 20, 2, 6).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: new T.Color(7, 2.9, .65), fog: false }), LITE ? 60 : 110); this.tracer.frustumCulled = false; this.tracer.count = 0; this.S.add(this.tracer);
     // navigation lights and strobes
@@ -109,7 +111,7 @@ export class Helis {
   }
   update(dt, g) {
     const titan = g.titan, player = g.pl.pos;
-    if (dt <= 0) return; this.t += dt; this.c.x = damp(this.c.x, titan.pos.x, .6, dt); this.c.z = damp(this.c.z, titan.pos.z, .6, dt); this.near = 1e9;
+    if (dt <= 0) return; this.t += dt; this.eye = g.eng.camera.position; const n = this.night = g.eng.dusk.k ** 1.5; this.glare.value = lerp(...LAMP.beam, n); this.c.x = damp(this.c.x, titan.pos.x, .6, dt); this.c.z = damp(this.c.z, titan.pos.z, .6, dt); this.near = 1e9;
     // now and then a crew pushes in close for a better shot
     if (g.state === 'fight' && !(titan.stag > 0) && (this.boldT -= dt) < 0) { const c = this.list.filter(h => !h.down && !h.away && Math.abs(this.rel(h, titan).an) < 1.1).sort((x, y) => x.r - y.r)[0]; this.boldT = c ? rnd(20, 32) : 2; if (c) { c.bold = 16; c.rT = 335; c.yT = clamp(c.y0, 430, 560); c.spT = 9; c.next = 16; } }
     this.list.forEach((h, k) => {
@@ -136,8 +138,9 @@ export class Helis {
       const t = this.t + h.ph * 9, lit = h.down ? 0 : 1; h.m.compose(h.p, Q1.setFromEuler(E1.set(h.pit, h.yaw, h.roll)), a_.setScalar(sc || 1e-4)); h.spin += dt * (h.down ? .3 : 1);
       for (const [mesh, at, w, side] of G.draw) { M1.makeTranslation(at.x, at.y, at.z); if (w) M1.multiply(side ? M2.makeRotationX(h.spin * w) : M2.makeRotationY(h.spin * w)); mesh.setMatrixAt(h.i, M0.multiplyMatrices(h.m, M1)); }
       // searchlight
-      c_.copy(h.on === 'player' ? player : titan.site.chest.w); h.aim.lerp(c_, 1 - Math.exp(-1.1 * dt)); a_.copy(G.lamp).applyMatrix4(h.m); c_.subVectors(h.aim, a_); const L = Math.min(c_.length(), 430); Q1.setFromUnitVectors(b_.set(0, 0, 1), c_.normalize()); this.beams.setMatrixAt(k, M0.compose(a_, Q1, b_.set(L * .055, L * .055, L).multiplyScalar(lit || 1e-4)));
+      const me = h.on === 'player', w = t * .23; c_.copy(me ? player : titan.site.chest.w); if (!me) { c_.x += Math.sin(w * 1.3 + k * 2) * 75; c_.y += Math.sin(w + k * 1.7) * 130 - 20; c_.z += Math.cos(w * 1.1 + k) * 75; } /* roams over the body */ h.aim.lerp(c_, 1 - Math.exp(-1.1 * dt)); a_.copy(G.lamp).applyMatrix4(h.m); c_.subVectors(h.aim, a_); c_.normalize(); const hit = lit ? titan.ray(a_, c_, LAMP.reach) : 1, L = Math.min(LAMP.reach, hit + 120 /* the rough shape it is tested against stands well off the skin */, c_.y < -.02 ? a_.y / -c_.y + 10 : 1e9); Q1.setFromUnitVectors(b_.set(0, 0, 1), c_); this.beams.setMatrixAt(k, M0.compose(a_, Q1, b_.set(L * LAMP.wide, L * LAMP.wide, L * 1.25).multiplyScalar(lit || 1e-4)));
+      if (h.spot) { h.spot.position.copy(a_); h.spot.target.position.copy(a_).addScaledVector(c_, 100); h.spot.target.updateMatrixWorld(); h.spot.distance = L * 1.3 + 160; h.hot = damp(h.hot ?? 1, me ? LAMP.mech : 1, me ? 6 : 1.2, dt); h.spot.intensity = lit * h.hot * lerp(...LAMP.power, this.night); }
       // red to port, green to starboard, white strobe, red beacon, lamp face
-      const st = (t * .9) % 1, S = st < .05 || (st > .12 && st < .17) ? 7 : 0, B = Math.max(0, Math.sin(t * 5)) ** 6 * 4; [[2.6, .12, .05], [.05, 2.0, .35], [S, S, S], [B, B * .06, B * .03]].forEach((c, i) => { b_.set(...G.nav[i]).applyMatrix4(h.m).toArray(this.np, (k * 5 + i) * 3); this.nc.set(c.map(q => q * lit), (k * 5 + i) * 3); }); a_.toArray(this.np, (k * 5 + 4) * 3); this.nc.set([2.2 * lit, 2 * lit, 1.6 * lit], (k * 5 + 4) * 3);
+      const st = (t * .9) % 1, S = st < .05 || (st > .12 && st < .17) ? 7 : 0, B = Math.max(0, Math.sin(t * 5)) ** 6 * 4; [[2.6, .12, .05], [.05, 2.0, .35], [S, S, S], [B, B * .06, B * .03]].forEach((c, i) => { b_.set(...G.nav[i]).applyMatrix4(h.m).toArray(this.np, (k * 5 + i) * 3); this.nc.set(c.map(q => q * lit), (k * 5 + i) * 3); }); a_.toArray(this.np, (k * 5 + 4) * 3); const F = lit * (1 + this.night) * (1 + 6 * this.night * smooth(.985, 1, b_.subVectors(this.eye, a_).normalize().dot(c_))); /* glares when it points at you */ this.nc.set([2.2 * F, 2 * F, 1.6 * F], (k * 5 + 4) * 3);
   }
 }

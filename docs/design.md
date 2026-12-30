@@ -48,6 +48,9 @@ paint, with its own window tint. Low blocks lean to plaster, brick and tile; tow
 parts, so trims still show. Tile and metal shine; the bumps fade out past 300 m. Low blocks also get floor bands and lit shops at street level.
 The same seed always gives the same colours. Tuning: `SKINS`, `GLASS`.
 
+**Extras** (`SHOW` in `src/device.js`): one switch for the searchlights' real light and the scanned walls. On for computers, off for phones, where the
+beams still show and buildings keep their paint, windows, shops and adverts. `?extras=1` or `?extras=0` overrides it.
+
 **Adverts** (`src/ads.js`): video walls on towers, billboards on roofs and walls, neon signs over the streets, 32 designs for made-up companies.
 They are placed only on flat, visible faces, brighten at dusk, and fall with their building. All of them are one draw call. Tuning: `ADS`.
 
@@ -76,6 +79,7 @@ the streets: Gravemaw orange, Dreadtide blue-green. A retry jumps to that round'
 - **Wounds:** Dreadtide always has one on its underside (`wUnder`), in every round. Gravemaw's are on the chest, shoulders and back. Tuning: `WOUNDS` in `src/main.js`.
 - **Cutting stance:** at a wound the mech plants both feet on the titan's skin, whichever way that skin faces (sideways on the chest, upside down under the shoulders), legs spread wide. The cannon stows on its back and both hands swing the sword: two side cuts, then an overhead. The camera moves to the side to show it, and the wound glow dims while the mech stands on it.
 - **Critical cuts:** at a wound a green rectangle moves in to the mech and back out. Pressing cut as it crosses the lit frame lands a 190 damage overhead cut (plain cuts do 42 to 74), and the frame changes size. Each way takes 1.9 s in round 1, 1.55 s in round 2 and 1.25 s in round 3. A badly timed press turns it red and locks it for 0.7 s. Holding the button cuts as before. Tuning: `CRIT` in `src/main.js`.
+- **Searchlights:** every helicopter's beam roams over the boss, or follows the mech, and grows stronger as night falls. Four of them really light what they hit, where extras are on. Tuning: `LAMP` in `src/heli.js`.
 - **Helicopter gunfire:** the army helicopters fire about a second of tracers (14 to 22 rounds) at the boss, then hold for 4 to 8 seconds. Only for show: it hurts nothing. Tuning: `GUNS` in `src/heli.js`.
 - **Grapple range:** 350 m to a wound or a helicopter, 300 m to a building; fired past that, the claw reaches the end of its chain and snaps back. A hooked helicopter and the mech haul each other in, meet halfway, and it is let go unharmed. Tuning: `GRAPPLE` in `src/main.js`.
 - **Mixing it up:** every phase has 2 or 3 purple wardstones for guns and 1 red one for the sword (2 + 1, then 3 + 1).

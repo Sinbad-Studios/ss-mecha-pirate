@@ -1,5 +1,5 @@
 // The island city, built from a plan in layout.js: scanned-material ground, ocean, instanced towers with two detail levels, collapse simulation.
-import { LITE } from './device.js';
+import { LITE, EXTRAS } from './device.js';
 import * as T from '../lib/three.js';
 import { SUN } from './engine.js';
 import { V, clamp, rnd } from './util.js';
@@ -24,7 +24,7 @@ function buildingMaterial(tex, far, near) {
       .replace('#include <color_fragment>', `${far ? '' : 'diffuseColor.rgb*=vColor.rgb;gAO=vColor.a;'}
         gEmit=vec3(0.);gRgh=.82;float met=0.;vec3 an=abs(vLN);bool roof=an.y>.7;
         vec2 f=an.x>an.z?vec2(vL.z,vL.y):vec2(vL.x,vL.y);if(roof)f=vL.xz;
-        int lay=int(vCol.w+.5);gF=f/SZ[lay];gSkin=texture(tSkin,vec3(gF.x,-gF.y,vCol.w)).xyz;float dt=gSkin.z*2.;gBump=BM[lay]*(1.-smoothstep(90.,300.,length(vViewPosition)));float dt2=dot(texture2D(tCon,f*.013+vSeed.xy).rgb,vec3(.333));
+        int lay=int(vCol.w+.5);gF=f/SZ[lay];gSkin=${EXTRAS ? 'texture(tSkin,vec3(gF.x,-gF.y,vCol.w)).xyz' : 'vec3(.5)'};float dt=gSkin.z*2.;gBump=BM[lay]*(1.-smoothstep(90.,300.,length(vViewPosition)));float dt2=dot(texture2D(tCon,f*.013+vSeed.xy).rgb,vec3(.333));
         float glass=step(.6,gCls)*step(gCls,1.4);
         /* paint over the grey the walls were modelled in, keeping their light and dark parts */
         float lum=dot(diffuseColor.rgb,vec3(.3,.59,.11))*vGls.w;vec3 paint=vCol.rgb*clamp(mix(1.,lum,.75),.45,1.6);if(roof)paint=mix(paint,vec3(.17,.165,.16),.75);
@@ -51,7 +51,7 @@ function buildingMaterial(tex, far, near) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(gRgh+(1.-dt)*.3*(1.-gInfo.z),.04,1.);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=met;')
       .replace('#include <normal_fragment_maps>', `${far ? 'vec3 mn=vec3(nt.xy*2.-1.,0.);mn.z=sqrt(max(0.,1.-dot(mn.xy,mn.xy)));normal=normalize(tbn*mn);' : ''}
-        ${LITE ? '' : 'if(gInfo.z<.5&&gBump>.01)normal=bend(normal,-vViewPosition,gF,(gSkin.xy*2.-1.)*gBump);'}
+        ${LITE || !EXTRAS ? '' : 'if(gInfo.z<.5&&gBump>.01)normal=bend(normal,-vViewPosition,gF,(gSkin.xy*2.-1.)*gBump);'}
         if(gInfo.z>.5)normal=normalize(normal+(vec3(h21(vec2(gInfo.x,.3)),h21(vec2(gInfo.x,.7)),h21(vec2(.2,gInfo.x)))-.5)*.035*gInfo.y);`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=gEmit*(1.+.8*fogColor.y);')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=gAO;reflectedLight.indirectSpecular*=mix(gAO,1.,.35);');

@@ -32,7 +32,7 @@ Every page load builds a new city. Add `?seed=123` to get the same one each time
 ## Phones
 `src/device.js` detects touch devices: they get on-screen controls (`src/touch.js`) and a lighter renderer with the small textures in `assets/tex/m/`.
 After changing a texture that has a small copy, remake it: `cwebp -q 80 -resize W H assets/tex/X.webp -o assets/tex/m/X.webp`.
-Test on a computer with `?touch` (add `&full` for full graphics) or `?lite`.
+Test on a computer with `?touch` (add `&full` for full graphics) or `?lite`. `?extras=1` or `?extras=0` turns the searchlights' real light and the scanned building walls on or off (`SHOW` in `src/device.js`; phones have them off).
 
 ## Hosting
 The playtest shim and splash scripts in `<head>` must stay. Progress is reported with `window.Playtest?.progress(round, label)`.
