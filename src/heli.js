@@ -6,6 +6,7 @@ import { smash } from './impact.js';
 const U = v => ({ value: v }), Q1 = new T.Quaternion(), E1 = new T.Euler(0, 0, 0, 'YXZ'), M0 = new T.Matrix4(), M1 = new T.Matrix4(), M2 = new T.Matrix4(), a_ = V(), b_ = V(), c_ = V(), one = V(1, 1, 1);
 const REACH = 400; // how close, in metres, the titan's hand can still get to one
 const ARMY = 1.75, NEWS = 1.9; // drawn a little over life size so they read against an 800 m titan
+const GUNS = { rest: [4, 8], burst: [14, 22], gap: .055, long: 20, speed: 750, reach: 950, spread: .011 }; // army door guns, for show only: seconds between bursts, rounds in one, seconds between rounds, tracer length, m/s, metres
 const Z0 = -7.4, Z1 = 3.1, Y0 = -1.1, Y1 = 1.7; // extent of the news hull in metres, and of its livery
 
 /** Hull lofted through superellipse sections [z, centre y, half width, half height]. */
@@ -63,6 +64,8 @@ export class Helis {
     this.news = { n: nn, sc: NEWS, draw: [[inst(newsHull(), nm, nn, 1), V()], [inst(blades(3, 5.3, .3), bm, nn, 1), V(0, 2, 0), 30], [inst(flat(5.35), disc, nn), V(0, 2.06, 0)], [inst(blades(2, .9, .14).rotateZ(Math.PI / 2), bm, nn), V(.24, .62, -7), 60, 1]], nav: [[1.1, -.2, .2], [-1.1, -.2, .2], [0, -1, -1], [0, 1.8, -7]], lamp: V(0, -1, 2.3) };
     // searchlights
     const cg = new T.CylinderGeometry(1, .02, 1, 28, 1, true).translate(0, .5, 0).rotateX(Math.PI / 2); this.beams = new T.InstancedMesh(cg, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, vertexShader: `varying float z,f;void main(){z=position.z;vec3 n=normalize(normalMatrix*mat3(instanceMatrix)*vec3(normalize(position.xy+1e-5),0.));vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);f=abs(dot(n,normalize(-p.xyz)));gl_Position=projectionMatrix*p;}`, fragmentShader: `varying float z,f;void main(){float k=pow(clamp(1.-z,0.,1.),1.6)*pow(clamp(f,0.,1.),2.4);gl_FragColor=vec4(vec3(1.,.93,.78)*k*.42,1.);}` }), n); this.beams.frustumCulled = false; this.S.add(this.beams);
+    // tracer rounds
+    this.rounds = []; this.tracer = new T.InstancedMesh(new T.CapsuleGeometry(.26, 20, 2, 6).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: new T.Color(7, 2.9, .65), fog: false }), LITE ? 60 : 110); this.tracer.frustumCulled = false; this.tracer.count = 0; this.S.add(this.tracer);
     // navigation lights and strobes
     this.np = new Float32Array(n * 15); this.nc = new Float32Array(n * 15); const pg = this.pg = new T.BufferGeometry(); pg.setAttribute('position', new T.BufferAttribute(this.np, 3)); pg.setAttribute('col', new T.BufferAttribute(this.nc, 3));
     const pts = new T.Points(pg, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { k: U(LITE ? .7 : 1) }, vertexShader: `attribute vec3 col;varying vec3 c;uniform float k;void main(){c=col;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(5200./-p.z,5.,46.)*k;}`, fragmentShader: `varying vec3 c;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(c*(pow(max(1.-r,0.),3.)+smoothstep(.75,1.,1.-r)*5.),1.);}` })); pts.frustumCulled = false; this.S.add(pts);
@@ -90,6 +93,20 @@ export class Helis {
     const t = g.titan, a = t.atk; if (h.dodge > 0) return; const s = h.army ? 22 : 15; if (t.strikes) { const v = t.strikes(h.p, s); if (v) this.kill(h, g, v); return; } if (t.beamA > .5 && t.be && segDist(h.p, t.mouth(), t.be, a_) < 22 + s) return this.kill(h, g, c_.set(0, 0, 0));
     if (a?.fast && /swat|sweep|slam/.test(a.n)) for (const c of t.caps) if (/arm|hand/.test(c.a) && (a.n === 'slam' || c.a.endsWith(a.s)) && segDist(h.p, c.wa, c.wb, a_) < c.r + s) return this.kill(h, g, t.hand[c.a.slice(-1)].v);
   }
+  /** Army door gunners fire a burst at the titan now and then. Only for show: nothing is ever hurt. */
+  guns(dt, g) {
+    const t = g.titan, F = g.fx;
+    if (g.state === 'fight' && !t.dying) for (const h of this.list) {
+      if (!h.army || h.down || h.away || !h.live || h.dodge > 0) { h.burst = 0; continue; } h.wait ??= rnd(1, 6);
+      if (!(h.burst > 0)) { if ((h.wait -= dt) > 0) continue; h.wait = rnd(...GUNS.rest); h.burst = Math.round(rnd(...GUNS.burst)); h.gun = 0; (h.mark ||= V()).set(rnd(-70, 70), rnd(-110, 60), rnd(-70, 70)); }
+      h.gun -= dt; if (h.gun > 0) continue; h.gun = GUNS.gap; h.burst--;
+      a_.copy(t.site.chest.w).add(h.mark); const left = Math.cos(h.yaw) * (a_.x - h.p.x) - Math.sin(h.yaw) * (a_.z - h.p.z) > 0 ? 1 : -1, p = V(left * 1.7, .3, 3).applyMatrix4(h.m), d = a_.sub(p).normalize().clone();
+      d.x += rnd(-1, 1) * GUNS.spread; d.y += rnd(-1, 1) * GUNS.spread; d.z += rnd(-1, 1) * GUNS.spread; d.normalize(); const L = t.ray(p, d, GUNS.reach); if (this.rounds.length < this.tracer.instanceMatrix.count) this.rounds.push({ p: p.clone(), d, go: 0, L: Math.min(L, GUNS.reach), hit: L < GUNS.reach });
+      F.glow(p, 6 * clamp(p.distanceTo(g.eng.camera.position) / 220, 1, 3), [5, 2.4, .7], .05, h.v); g.audio.doorgun(p);
+    }
+    this.rounds = this.rounds.filter(r => { const s = GUNS.speed * dt; r.L -= s; r.go += s; if (r.L > 0) { r.p.addScaledVector(r.d, s); return true; } if (r.hit) { r.p.addScaledVector(r.d, s + r.L); if (Math.random() < .35) F.smoke(r.p, 5, 1, { c: .4, life: 1.1, a: .35 }); } /* a puff of dust, no flash: sparks made the boss glitter */ return false; });
+    const eye = g.eng.camera.position; this.tracer.count = this.rounds.length; this.rounds.forEach((r, i) => { const w = clamp(r.p.distanceTo(eye) / 170, 1, 6); /* thicker far off, so a burst still shows across the city */ const l = Math.min(r.go, GUNS.long * (1 + w * .11)); /* trails behind the round, never back through the helicopter */ this.tracer.setMatrixAt(i, M0.compose(c_.copy(r.p).addScaledVector(r.d, -l / 2), Q1.setFromUnitVectors(b_.set(0, 0, 1), r.d), a_.set(w, w, l / 21 + .01))); }); this.tracer.instanceMatrix.needsUpdate = true;
+  }
   update(dt, g) {
     const titan = g.titan, player = g.pl.pos;
     if (dt <= 0) return; this.t += dt; this.c.x = damp(this.c.x, titan.pos.x, .6, dt); this.c.z = damp(this.c.z, titan.pos.z, .6, dt); this.near = 1e9;
@@ -99,7 +116,7 @@ export class Helis {
       const G = h.army ? this.army : this.news; if (h.down) this.wreck(h, dt, g); else this.fly(h, dt, titan, player, g.grap?.reel && g.grap.h === h ? g.grap : null);
       if (!h.down) this.hazard(h, g); this.place(h, k, G, h.down === 2 ? 0 : G.sc, dt, titan, player);
     });
-    for (const G of [this.army, this.news]) for (const [m] of G.draw) m.instanceMatrix.needsUpdate = true; this.beams.instanceMatrix.needsUpdate = true; this.pg.attributes.position.needsUpdate = this.pg.attributes.col.needsUpdate = true;
+    this.guns(dt, g); for (const G of [this.army, this.news]) for (const [m] of G.draw) m.instanceMatrix.needsUpdate = true; this.beams.instanceMatrix.needsUpdate = true; this.pg.attributes.position.needsUpdate = this.pg.attributes.col.needsUpdate = true;
   }
   /** Let go after being hauled in: it lurches off sideways, then finds its way back to its orbit. */
   fling(h, from) { h.dodge = 1.1; h.jink = V().subVectors(h.p, from).setY(0).normalize().multiplyScalar(70); h.jink.y = -25; h.roll += (Math.random() < .5 ? -1 : 1) * .7; h.pit += .3; }
