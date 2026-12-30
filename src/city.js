@@ -1,5 +1,6 @@
 // The island city, built from a plan in layout.js: scanned-material ground, ocean, instanced towers with two detail levels, collapse simulation.
 import { LITE, EXTRAS } from './device.js';
+import { MOBILE } from './mobile.js';
 import * as T from '../lib/three.js';
 import { SUN } from './engine.js';
 import { V, clamp, rnd } from './util.js';
@@ -185,7 +186,7 @@ export class City {
   }
   street(R) {
     // cars, streetlights and crater rubble: small, countless, scale-giving
-    const cb = (w, h, l, y, z, cls, col) => setCls(new T.BoxGeometry(w, h, l).translate(0, y, z).toNonIndexed(), cls, col); const n = LITE ? 2200 : 4200, S = this.eng.scene;
+    const cb = (w, h, l, y, z, cls, col) => setCls(new T.BoxGeometry(w, h, l).translate(0, y, z).toNonIndexed(), cls, col); const n = LITE ? MOBILE.cars : 4200, S = this.eng.scene;
     const cg = T.mergeGeometries([cb(1.85, .7, 4.5, .68, 0, 0, [1, 1, 1]), cb(1.6, .6, 2.4, 1.3, -.2, 1, [.05, .05, .05]), cb(1.9, .3, 4.0, .35, 0, 1, [.02, .02, .02])]);
     const cars = new T.InstancedMesh(cg, new T.MeshStandardMaterial({ vertexColors: true, roughness: .28, metalness: .5 }), n), lamps = [], C = new T.Color(); const pal = [0x101214, 0xd8d8d4, 0x7c8084, 0x30343a, 0x5a1414, 0x14284a, 0xb8a888];
     const RD = this.plan.roads, len = []; let tot = 0; for (const r of RD) len.push(tot += Math.hypot(r.bx - r.ax, r.bz - r.az) * r.hw); const pickRoad = () => { const v = R() * tot; let a = 0, b = len.length - 1; while (a < b) { const m = a + b >> 1; len[m] < v ? a = m + 1 : b = m; } return RD[a]; };

@@ -1,4 +1,5 @@
 // GRAVEMAW. Procedural animation: planted feet and reaching hands by IK over an axis-aligned rig.
+import { RULES } from './device.js';
 import * as T from '../lib/three.js';
 import { K, V, clamp, lerp, damp, smooth, rnd, angDiff, segDist, rayCapsule, dampV, pick } from './util.js';
 import { Beam } from './fx.js';
@@ -17,7 +18,7 @@ export const ROUNDS = [
 const SEE = 8, _s1 = new T.Vector3();
 /** One wardstone each time the ward goes up is armoured: only the sword breaks it. Never one the sword cannot get to. */
 const DEEP = ['belly', 'chest', 'crown'];
-export function armour(nodes) { const on = nodes.filter(n => n.alive && !DEEP.includes(n.at)), k = pick(on); for (const n of nodes) { n.steel = n === k; n.u.s.value = n.steel ? 1 : 0; } }
+export function armour(nodes) { const on = nodes.filter(n => n.alive && !DEEP.includes(n.at)), k = RULES.red ? pick(on) : null; for (const n of nodes) { n.steel = n === k; n.u.s.value = n.steel ? 1 : 0; } }
 const SITES = { shL: [V(100, 200, -18), V(0, 1, 0)], shR: [V(-100, 200, -18), V(0, 1, 0)], belly: [V(0, 175, 0), V(0, 0, 1)], faL: [V(140, 215, -14), V(.5, .5, -.7)], faR: [V(-140, 215, -14), V(-.5, .5, -.7)], back: [V(18, 225, 0), V(0, 0, -1)], thigh: [V(-66, 125, 0), V(-.35, 0, 1)], crown: [V(0, 250, 0), V(0, 1, .1)], chest: [V(0, 232, 0), V(0, 0, 1)], wChest: [V(0, 222, 0), V(0, 0, 1)], wL: [V(72, 262, 0), V(.2, .1, 1)], wR: [V(-72, 262, 0), V(-.2, .1, 1)], wBack: [V(-22, 262, 0), V(0, .1, -1)], mouth: [V(0, 296, 0), V(0, 0, 1)] };
 
 const BEAM = { side: .8, up: .8, down: 1.1 }; // radians

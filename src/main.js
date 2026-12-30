@@ -8,7 +8,8 @@ import { Mech } from './mech.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Hud } from './hud.js';
-import { TOUCH, texUrl } from './device.js';
+import { TOUCH, RULES, texUrl } from './device.js';
+import { MOBILE } from './mobile.js';
 import { loadSkins } from './skins.js';
 import { Touch } from './touch.js';
 import { Helis } from './heli.js';
@@ -23,7 +24,7 @@ const NOS = { kick: 105, kickCost: 12, burn: 34, speed: 265, refill: 17, delay: 
 export const GUN = { range: 800, full: 400, min: .4, node: 7 };
 /** How far the chain reaches: open wounds, helicopters, and buildings. */
 export const MISSILE = { range: 500 };
-export const GRAPPLE = { cool: 2, wound: 350, heli: 350, wall: 300, body: 450 };
+export const GRAPPLE = { cool: TOUCH ? MOBILE.grappleCooldown : 2, wound: 350, heli: 350, wall: 300, body: 450 };
 /** The ward is radioactive: within `reach` metres of the boss the dose builds up over `build` seconds, and the damage a second climbs from the first figure to the second. Away from it the dose wears off in `clear`. `on` is the switch; adding ?aura to the address turns it on for one visit. */
 const RAD = { on: false || DBG.has('aura'), reach: 30, dmg: [3, 17], build: 5, clear: 18 };
 /** Cuts the red wardstone takes, and how close the mech has to pass to cut any wardstone, in metres. Keep it near RAD.reach, or stones can be cut from outside the burn. */
@@ -86,7 +87,7 @@ class Game {
   /** Testing aid: the player takes no damage and abilities recharge in 1 second, and boost and missiles never run out. Kept until the tab closes, so it survives "Back to title". */
   setGod(on) { this.god = on; sessionStorage.mp_god = on ? 1 : ''; document.body.classList.toggle('god', on); document.querySelectorAll('.godb').forEach(b => { b.textContent = 'God mode: ' + (on ? 'on' : 'off'); b.setAttribute('aria-pressed', on); }); }
   pause(b) { if (b === this.paused) return; this.paused = b; document.body.classList.toggle('paused', b); if (b) this.inp.unlock(); this.audio.c?.[b ? 'suspend' : 'resume'](); }
-  setState(s) { this.state = s; this.st = 0; if (s !== 'fight') this.eng.fx.ink = 0; document.body.dataset.state = s; this.hud.show(s === 'fight'); if (s === 'fight') { this.packs.scatter(); this.hud.message(this.titan.say.start[this.titan.round], this.titan.say.sub, 3.4); window.Playtest?.progress(...this.stage(this.titan.round)); } if (s === 'dead' || s === 'win') { this.inp.unlock(); this.inp.active = false; } else if (s === 'fight') this.inp.active = true; }
+  setState(s) { this.state = s; this.st = 0; if (s !== 'fight') this.eng.fx.ink = 0; document.body.dataset.state = s; this.hud.show(s === 'fight'); if (s === 'fight') { this.packs.scatter(); this.hud.message(this.titan.say.start[this.titan.round], RULES.red ? this.titan.say.sub : this.titan.say.sub.split('.')[0], 3.4); window.Playtest?.progress(...this.stage(this.titan.round)); } if (s === 'dead' || s === 'win') { this.inp.unlock(); this.inp.active = false; } else if (s === 'fight') this.inp.active = true; }
   /** Send the sun to where it belongs in this round. */
   nightfall(now) { this.eng.dusk.stage(this.titan.round + (this.titan === this.kraken ? 3 : 0), now); }
   reset(r) {
@@ -143,11 +144,11 @@ class Game {
     if (this.state === 'fight') this.stats.t += dt; const act = this.state === 'fight'; this.titan.update(dt, this.pl.pos, act); if (act) this.player(dt, a, raw); else this.scene(dt, raw, a); this.helis.update(dt, this); this.packs.update(dt); thrown(this, dt); this.audio.chop(this.helis.near); this.projectiles(dt); this.ab.update(dt); this.fx.update(dt); this.eng.dusk.update(raw, this.titan.glow); this.city.update(dt, this.eng.camera.position); this.camera(raw); this.ash.material.uniforms.c.value.copy(this.eng.camera.position); this.ash.material.uniforms.t.value = this.time; this.hud.draw(this, raw); if (this.touch && act) this.touch.draw(); const sp = clamp(this.pl.vel.length() / 170); this.audio.frame(act ? sp : .1, act ? this.pl.boost : 0, act ? (this.titan.stag > 0 ? 1 : .65) : this.state === 'intro' ? .4 : 0); _a.subVectors(this.titan.pos, this.pl.pos).setY(0).clampLength(0, 500).add(this.pl.pos); this.eng.render(raw, _a); /* shadows cover both fighters */
   }
   aim() {
-    const c = this.eng.camera, o = this.ao = _o.copy(c.position), d = this.ad = c.getWorldDirection(_dv), t = this.titan; o.addScaledVector(d, 34); let best = null, bs = this.touch ? .085 : .05; const cand = [...t.nodes.filter(n => n.alive && !n.steel), ...(t.stag > 0 ? t.wounds : [])]; for (const n of cand) { _a.subVectors(n.w, o); const L = _a.length(), an = _a.angleTo(d); const s = an - Math.min(.05, 15 / L); if (s < bs * .7 && s < bs) { bs = s; best = n; } }
-    this.target = best && !best.ph && 'alive' in best ? best : null; const td = t.ray(o, d, 2200), cd = this.city.ray(o, d, Math.min(td, 1500)); let L = Math.min(td, cd, 2200); this.aimHit = td <= cd && td < 2200 ? 1 : 0; this.aimP = (this.aimP || V()).copy(o).addScaledVector(d, L); if (best && bs < (this.touch ? .05 : .012)) { this.aimP.copy(best.w); this.aimHit = 2; }
+    const c = this.eng.camera, o = this.ao = _o.copy(c.position), d = this.ad = c.getWorldDirection(_dv), t = this.titan; o.addScaledVector(d, 34); let best = null, bs = this.touch ? MOBILE.aimAt : .05; const cand = [...t.nodes.filter(n => n.alive && !n.steel), ...(t.stag > 0 ? t.wounds : [])]; for (const n of cand) { _a.subVectors(n.w, o); const L = _a.length(), an = _a.angleTo(d); const s = an - Math.min(.05, 15 / L); if (s < bs * .7 && s < bs) { bs = s; best = n; } }
+    this.target = best && !best.ph && 'alive' in best ? best : null; const td = t.ray(o, d, 2200), cd = this.city.ray(o, d, Math.min(td, 1500)); let L = Math.min(td, cd, 2200); this.aimHit = td <= cd && td < 2200 ? 1 : 0; this.aimP = (this.aimP || V()).copy(o).addScaledVector(d, L); if (best && bs < (this.touch ? MOBILE.aimSnap : .012)) { this.aimP.copy(best.w); this.aimHit = 2; }
     this.rayD = Math.min(td, cd); this.outR = this.aimHit > 0 && this.aimP.distanceTo(this.pl.pos) > GUN.range; this.gt = this.gx = null; if (t.stag > 0) { let b = .75, bx = .2; for (const w of t.wounds) { const an = _x.subVectors(w.w, c.position).angleTo(d), ok = w.w.distanceTo(this.pl.pos) < GRAPPLE.wound; w.clear = ok && this.clearTo(w); if (w.clear) { if (an < b) { b = an; this.gt = w; } } else if (ok && an < bx) { bx = an; this.gx = w; } } if (this.gt) this.gx = null; }
     // a helicopter near the reticle; with a wound in reach it has to be aimed at squarely
-    let hb = this.gt ? .05 : this.touch ? .16 : .1; this.gh = null; for (const h of this.helis.list) { if (h.down || !h.live || h.p.distanceTo(this.pl.pos) > GRAPPLE.heli) continue; const an = _a.subVectors(h.p, c.position).angleTo(d); if (an < hb) { hb = an; this.gh = h; } }
+    let hb = this.gt ? .05 : this.touch ? MOBILE.aimGrapple : .1; this.gh = null; for (const h of this.helis.list) { if (h.down || !h.live || h.p.distanceTo(this.pl.pos) > GRAPPLE.heli) continue; const an = _a.subVectors(h.p, c.position).angleTo(d); if (an < hb) { hb = an; this.gh = h; } }
     if (this.gh) { if (this.clearTo(null, this.gh.p)) this.gt = null; else this.gh = null; }
     this.gb = t.ward && !this.gh && !this.pl.attached && !this.pl.perch && !this.grap ? this.stoneAim(d) || this.bodyAim(o, d, cd) : null;
   }
@@ -159,7 +160,7 @@ class Game {
     p.inv = Math.max(0, p.inv - dt); p.dodge = Math.max(0, p.dodge - dt); p.glide = Math.max(0, (p.glide || 0) - dt); p.fireT -= dt; p.dcd -= dt; if (this.god) { this.ab.refill(raw); p.nos = 100; p.nosLock = false; p.mis = 8; if (p.dodge <= 0) p.dcd = 0; } p.kick = Math.max(0, p.kick - dt * 2.4); this.ab.use(a); p.mis = Math.min(8, p.mis + dt * .95); p.yaw -= a.lx; p.pitch = clamp(p.pitch - a.ly, -1.25, 1.35); this.spread = damp(this.spread, a.fire ? 1 : 0, 8, dt);
     if (a.focus) { this.foc = !this.foc; } if (this.foc && !p.attached) { const c = t.stag > 0 ? (this.gt || t.wounds[0]) : (t.nodes.filter(n => n.alive).sort((x, y) => x.w.distanceTo(p.pos) - y.w.distanceTo(p.pos))[0]); if (c) { _a.subVectors(c.w, this.eng.camera.position); p.yaw += angDiff(p.yaw, Math.atan2(_a.x, _a.z)) * (1 - Math.exp(-3.2 * raw)); p.pitch = damp(p.pitch, Math.atan2(_a.y, Math.hypot(_a.x, _a.z)), 3.2, raw); } }
     this.touch?.assist(raw); this.aim(); let boost = 0;
-    if (t.stag > 0) { /* wounds open: no cooldown */ this.hooked = 0; p.gcd = 0; } else if (this.grap) this.hooked = 1; else if (this.hooked) { this.hooked = 0; p.gcd = this.god ? 1 : GRAPPLE.cool; } else p.gcd = Math.max(0, p.gcd - raw);
+    if (t.stag > 0) { /* wounds open: no cooldown */ this.hooked = 0; p.gcd = 0; } else if (this.grap) this.hooked = 1; else if (this.hooked) { this.hooked = 0; p.gcd = this.god ? Math.min(1, GRAPPLE.cool) : GRAPPLE.cool; } else p.gcd = Math.max(0, p.gcd - raw);
     this.recharge(dt); this.radiation(dt); if (this.state !== 'fight') return;
     if (p.attached) this.cutting(dt, a, raw);
     else {
@@ -175,7 +176,7 @@ class Game {
       else if (p.run = this.surface(w, boost, was)) this.running(dt, w, f, sp);
       else if (p.limp > 0) { p.vel.multiplyScalar(Math.exp(-.7 * dt)); p.vel.y -= 38 * dt; }
       else p.vel.lerp(w.multiplyScalar(sp), 1 - Math.exp(-(boost ? 3.2 : p.dodge > 0 ? 1.2 : p.glide > 0 ? .8 : 3.4) * dt));
-      const st = Math.max(1, Math.ceil(p.vel.length() * dt / 5)); p.grounded = false; for (let i = 0; i < st; i++) { p.pos.addScaledVector(p.vel, dt / st); const n = this.city.collide(p.pos, p.run ? 5 : 7.5); if (n && !p.run) { const k = p.vel.dot(n); if (k < 0) { if (k < -90 && n.y < .5) { this.fx.quake(.7); this.fx.dust(p.pos, 9, 4); this.audio.clank(); M.rag.bump(n, p.byaw); } p.vel.addScaledVector(n, -k); } } }
+      const st = Math.max(1, Math.ceil(p.vel.length() * dt / 5)); p.grounded = false; for (let i = 0; i < st; i++) { p.pos.addScaledVector(p.vel, dt / st); const n = !RULES.sight && this.grap?.reel && this.grap.w ? null /* hauled to a wound through whatever is in the way */ : this.city.collide(p.pos, p.run ? 5 : 7.5); if (n && !p.run) { const k = p.vel.dot(n); if (k < 0) { if (k < -90 && n.y < .5) { this.fx.quake(.7); this.fx.dust(p.pos, 9, 4); this.audio.clank(); M.rag.bump(n, p.byaw); } p.vel.addScaledVector(n, -k); } } }
       const td = t.dist(p.pos); if (td < 9 && !this.grap?.w && !this.grap?.b?.node && !p.perch) { p.pos.addScaledVector(t.cn, 9 - td); const k = p.vel.dot(t.cn); if (k < 0) p.vel.addScaledVector(t.cn, -k); } const R = Math.hypot(p.pos.x, p.pos.z); const lim = this.city.limit(p.pos.x, p.pos.z); if (R > lim) { p.pos.x *= lim / R; p.pos.z *= lim / R; this.hud.hint('Open water. Turn back to the island.'); } if (p.pos.y > CEILING) p.pos.y = CEILING;
       p.grounded = !!p.run; if (!p.run && p.pos.y < 26 && p.vel.length() > 45 && Math.random() < .5) this.fx.smoke(_a.copy(p.pos).setY(2), 7, 1, { c: .55, life: 1.6, a: .35 });
       const red = this.nearRed(); if (a.grapple) this.fireGrapple(); if ((a.slash || red && a.fire) && M.startSlash()) { this.audio.slash(false); p.air = .16; } if (p.air > 0 && (p.air -= dt) <= 0) { if (t.dist(p.pos) < 24) { this.fx.sparks(_a.copy(p.pos).addScaledVector(t.cn, -9), 26, 60); this.audio.slash(true); this.dmgTitan(30, _a); } for (const n of t.nodes) if (n.alive && n.w.distanceTo(p.pos) < RED.reach) { this.fx.sparks(n.w, 34, 70, n.steel ? { r: 11, g: 1.5, b: .8 } : { r: 4, g: 3, b: 9 }); this.audio.slash(true); this.fx.quake(.7); this.stop = Math.max(this.stop, .05); this.hitNode(n, n.steel ? n.max / RED.cuts + .01 : 90, true); } for (const b of this.bolts) if (b.p.distanceTo(p.pos) < 26) b.dead = 1; }
@@ -227,7 +228,7 @@ class Game {
     this.locks = this.locks.filter(l => l.alive !== false && !l.dead && near(l)); if (!a.missile && this.locks.length) { const up = this.mech.launch(this.locks.length); this.locks.forEach((o, i) => this.miss.push({ p: p.pos.clone(), v: V(), o, t: -up - i * .05, rack: 1 })); p.mis -= this.locks.length; this.audio.missile(this.locks.length); this.locks = []; }
   }
   /** Nothing solid on the straight line from the mech to a wound, or to a point in the open. The claw flies that line. */
-  clearTo(w, q) { const p = this.pl.pos, L = _a.subVectors(q ||= w.w, p).length(); _a.divideScalar(L || 1); return this.city.ray(p, _a, L) >= L - 14 && (w ? this.titan.sees(w, p) : this.titan.ray(p, _a, L) >= L - 20); }
+  clearTo(w, q) { if (w && !RULES.sight) return true; const p = this.pl.pos, L = _a.subVectors(q ||= w.w, p).length(); _a.divideScalar(L || 1); return this.city.ray(p, _a, L) >= L - 14 && (w ? this.titan.sees(w, p) : this.titan.ray(p, _a, L) >= L - 20); }
   /** Where to hang by a wardstone: clear of the crystals, level with their middle, on the mech's side. */
   beside(n) { const o = this.pl.pos.clone().sub(n.w); o.addScaledVector(n.wn, -o.dot(n.wn)); if (o.length() < 4) o.set(n.wn.z, 0, -n.wn.x); return o.setLength(31).addScaledVector(n.wn, 8); }
   /** The armoured wardstone, when it is near the reticle, in reach and in the clear. */

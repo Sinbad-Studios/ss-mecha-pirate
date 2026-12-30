@@ -48,7 +48,7 @@ paint, with its own window tint. Low blocks lean to plaster, brick and tile; tow
 parts, so trims still show. Tile and metal shine; the bumps fade out past 300 m. Low blocks also get floor bands and lit shops at street level.
 The same seed always gives the same colours. Tuning: `SKINS`, `GLASS`.
 
-**Extras** (`SHOW` in `src/device.js`): one switch for the searchlights' real light and the scanned walls. On for computers, off for phones, where the
+**Extras** (`extras` in `src/mobile.js` for phones): one switch for the searchlights' real light and the scanned walls. On for computers, off for phones, where the
 beams still show and buildings keep their paint, windows, shops and adverts. `?extras=1` or `?extras=0` overrides it.
 
 **Adverts** (`src/ads.js`): video walls on towers, billboards on roofs and walls, neon signs over the streets, 32 designs for made-up companies.
@@ -91,6 +91,7 @@ the streets: Gravemaw orange, Dreadtide blue-green. A retry jumps to that round'
 - **Critical armour:** with shield and armour together under 20, a siren sounds and the screen edge pulses red.
 - **Grapple cooldown:** 2 s after the chain comes off (1 s in god mode), only while the ward is up. None while wounds are open. `GRAPPLE.cool`.
 - **Hooking the boss (experiment):** while the ward is up the claw bites any spot on the boss within 450 m and stays in it as the limb moves. It pulls at up to 420 m/s without using boost; steering bends the path. On arrival the mech springs off the skin, and it keeps most of its speed for about a second, also when let go early. Tuning: `SWING`.
+- **On phones** (`src/mobile.js`): no red wardstone, so guns and missiles break the whole ward, and any wound within grapple range can be hooked without a clear line. The grapple has no cooldown.
 - **Line of sight:** the claw flies a straight line from the mech, so the boss's body, its tentacles and buildings block it (`src/sight.js`, exact against the skinned mesh). A blocked wound shows red with BLOCKED.
 - **Ward blast:** when the last wardstone breaks, a purple blast sweeps outwards and burns up every rock in the air.
 - **Missile range:** they lock only onto targets within 500 m, and a lock is lost past that. Tuning: `MISSILE` in `src/main.js`.

@@ -1,7 +1,8 @@
 // On-screen controls for phones and tablets: left thumb flies, right thumb looks and fights.
+import { MOBILE } from './mobile.js';
 import { angDiff, clamp } from './util.js';
 import { GRAPPLE } from './main.js';
-const $ = id => document.getElementById(id), REACH = 52, LOOK = .0062;
+const $ = id => document.getElementById(id), REACH = 52, LOOK = MOBILE.lookSpeed;
 const ICON = {
   fire: '<path d="M12 2v6M12 16v6M2 12h6M16 12h6"/><circle cx="12" cy="12" r="5"/>',
   cut: '<path d="M20 3C13 5 7 10 5 16l3 3c6-2 11-8 12-16zM4 15l5 5M3 21l3-3"/>',
@@ -57,7 +58,7 @@ export class Touch {
   set(k, c, v) { const id = k + c; if (this.cache[id] === v) return; this.cache[id] = v; const b = $('t-' + k); if (c === 't') b.children[1].textContent = v; else if (c[0] === '.') b.classList.toggle(c.slice(1), v); else b.style.setProperty(c, v); }
   draw() {
     const g = this.g, p = g.pl, ab = g.ab; for (const k of ['broadside', 'mirror']) { const c = ab.cd[k]; this.set(k, '--v', (c / ab.max(k)).toFixed(2)); this.set(k, 't', c > 0 ? String(Math.ceil(c)) : ''); this.set(k, '.off', c > 0); }
-    this.set('nos', '--v', (1 - p.nos / 100).toFixed(2)); this.set('nos', '.off', !!p.nosLock); this.set('missile', '--v', (1 - p.mis / 8).toFixed(2)); this.set('missile', 't', String(g.locks.length || Math.floor(p.mis))); this.set('missile', '.hot', g.locks.length > 0); this.set('grapple', '.hot', !!(g.gt || g.gh || g.gb) && !p.attached && !(p.gcd > 0)); this.set('grapple', '--v', (clamp((p.gcd || 0) / GRAPPLE.cool)).toFixed(2)); this.set('roll', '--v', (clamp(p.dcd / .85)).toFixed(2)); this.set('roll', '.hot', p.attached && p.zap > 0);
+    this.set('nos', '--v', (1 - p.nos / 100).toFixed(2)); this.set('nos', '.off', !!p.nosLock); this.set('missile', '--v', (1 - p.mis / 8).toFixed(2)); this.set('missile', 't', String(g.locks.length || Math.floor(p.mis))); this.set('missile', '.hot', g.locks.length > 0); this.set('grapple', '.hot', !!(g.gt || g.gh || g.gb) && !p.attached && !(p.gcd > 0)); this.set('grapple', '--v', (clamp((p.gcd || 0) / (GRAPPLE.cool || 1))).toFixed(2)); this.set('roll', '--v', (clamp(p.dcd / .85)).toFixed(2)); this.set('roll', '.hot', p.attached && p.zap > 0);
     const cut = !!(p.attached || g.nearRed()); if (this.cut !== cut) { this.cut = cut; $('t-fire').firstChild.innerHTML = ICON[cut ? 'cut' : 'fire']; $('t-fire').lastChild.textContent = cut ? 'Cut' : 'Fire'; }
   }
 }

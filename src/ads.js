@@ -1,6 +1,7 @@
 // Billboards, video walls and neon blade signs. The adverts are for made-up companies and are drawn here at load; every sign in the city is one draw call.
 import * as T from '../lib/three.js';
 import { LITE } from './device.js';
+import { MOBILE } from './mobile.js';
 import { V } from './util.js';
 import { roadDist } from './layout.js';
 import { dice } from './skins.js';
@@ -64,7 +65,7 @@ function patches(t) {
 const TURN = [Math.PI / 2, -Math.PI / 2, 0, Math.PI]; // sides +x, -x, +z, -z
 export class Ads {
   constructor(city, uT) {
-    const R = dice(city.seed * 7 + 5), S = this.S = [], roads = city.plan.roads, k = LITE ? .6 : 1, at = V(), wide = () => R() * 16 | 0, tall = () => 16 + (R() * 16 | 0); this.city = city; this.moving = new Set();
+    const R = dice(city.seed * 7 + 5), S = this.S = [], roads = city.plan.roads, k = LITE ? MOBILE.adverts : 1, at = V(), wide = () => R() * 16 | 0, tall = () => 16 + (R() * 16 | 0); this.city = city; this.moving = new Set();
     const world = (b, x, z) => at.set(b.x + x * b.c + z * b.s, 0, b.z - x * b.s + z * b.c), clear = (b, x, y, z) => { world(b, x, z).y = y; return !city.hit(at, 1); };
     // m: 0 painted board lit by lamps, 1 video wall, 2 neon blade (both faces), 3 bare metal
     const add = (b, x, y, z, turn, w, h, d, ad, m) => { (b.ads ||= []).push(S.length); S.push({ b, x, y, z, turn, w, h, d, ad, m, two: ad < 16 ? wide() : tall(), r: R() }); };

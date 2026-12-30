@@ -1,5 +1,6 @@
 // Renderer, sky, fog, sun and the HDR post pipeline.
 import { LITE, MAX_SCALE, texUrl } from './device.js';
+import { MOBILE } from './mobile.js';
 import * as T from '../lib/three.js';
 
 export const SKY_SUN = new T.Vector3(Math.cos(.658), Math.tan(.037), Math.sin(.658)).normalize(); // where the sun's disc is now; dusk.js lowers it
@@ -45,7 +46,7 @@ export class Engine {
     this.camera = new T.PerspectiveCamera(60, 1, 1, 9000);
     this.scale = MAX_SCALE; this.time = 0;
     const s = this.sun = new T.DirectionalLight(new T.Color(1, .50, .22), 6.4);
-    s.castShadow = true; s.shadow.mapSize.setScalar(LITE ? 1536 : 4096); s.shadow.bias = -.0004; s.shadow.normalBias = .9; s.shadow.radius = 2.2;
+    s.castShadow = true; s.shadow.mapSize.setScalar(LITE ? MOBILE.shadows : 4096); s.shadow.bias = -.0004; s.shadow.normalBias = .9; s.shadow.radius = 2.2;
     const c = s.shadow.camera; c.left = c.bottom = -1000; c.right = c.top = 1000; c.near = 100; c.far = 4200; c.updateProjectionMatrix();
     this.scene.add(s, s.target);
     this.scene.add(this.hemi = new T.HemisphereLight(0x7f92cc, 0x4a3626, .22));
