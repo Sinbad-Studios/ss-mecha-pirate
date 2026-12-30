@@ -36,6 +36,10 @@ export class Audio {
   /** A cannon shell striking the titan: a heavy thud in stone and flesh with a crack on top, or, on the ward, a dull thump with a burst of static. Never the same twice, as it repeats ten times a second. */
   /** Two whoops of the siren (0.64 s), cut from the middle of the clip. The game asks again for as long as the armour is low. */
   alarm() { if (!this.c || !this.siren) return; const c = this.c, t = c.currentTime, s = c.createBufferSource(), g = c.createGain(), v = .3; s.buffer = this.siren; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.setValueAtTime(v, t + .63); g.gain.linearRampToValueAtTime(0, t + .65); s.connect(g).connect(this.master); s.start(t, .32, .66); }
+  /** Critical cut: the blade goes in deep. */
+  crit() { if (!this.c) return; const t = this.c.currentTime; this.thud(1.2, 26, .9); this.steel(.5, t, .9, .62); this.noise(.9, 1.5, 1300, 50, 'lowpass', .8, .5, this.br, .002); this.duck(.35, .4); }
+  /** One running step of an 18 m mech: weight, then plates knocking. */
+  tread(k) { if (!this.ok('td', 90)) return; const r = .9 + Math.random() * .2; this.thud(.34 * k, 38 * r, .2); this.noise(.13, .34 * k, 620 * r, 90, 'lowpass', .8, .15, this.br, .002); this.noise(.05, .08 * k, 2100 * r, 900, 'bandpass', 2.4, .1); }
   /** Repair crate: a clamp locking on, then a rising hiss. */
   repair() { if (!this.c) return; const t = this.c.currentTime; this.thud(.7, 44, .3); this.noise(.12, .6, 1500, 200, 'lowpass', .9, .2); this.noise(.7, .5, 320, 3200, 'bandpass', 1.1, .4, this.nz, .12, t + .08); this.tone(98, .8, .3, 'sawtooth', t + .08, 700, this.rv, .15, 196); }
   geiger() { if (!this.c || !this.ok('gg', 25)) return; this.noise(.014, .16 + Math.random() * .12, 3800, 2200, 'bandpass', 1.6, 0, this.nz, .001); }

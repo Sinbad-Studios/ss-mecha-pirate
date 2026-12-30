@@ -190,6 +190,13 @@ export class City {
   near(x, z) { return this.grid.get(Math.floor(x / 60) * 4096 + Math.floor(z / 60)) || []; }
   /** Building containing p (padded by r), or null. */
   hit(p, r = 0) { if (p.y > 300 + r) return null; const seen = r > 25 ? [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]] : [[0, 0]]; for (const [a, b] of seen) for (const q of this.near(p.x + a, p.z + b)) if (q.alive && !q.fall && p.y < q.h + q.y + r) { const x = p.x - q.x, z = p.z - q.z; if (Math.abs(x * q.c - z * q.s) < q.hx + r && Math.abs(x * q.s + z * q.c) < q.hz + r) return q; } return null; }
+  /** Nearest building skin to p within `far`: writes the way out of it to `n` and returns the distance, or Infinity. Round a corner the way out turns smoothly. */
+  skin(p, far, n) {
+    let m = far, hit = 0; for (const [i, j] of [[0, 0], [far, 0], [-far, 0], [0, far], [0, -far]]) for (const q of this.near(p.x + i, p.z + j)) {
+      if (!q.alive || q.fall) continue; const x = p.x - q.x, z = p.z - q.z, lx = x * q.c - z * q.s, lz = x * q.s + z * q.c, ax = Math.max(0, Math.abs(lx) - q.hx) * Math.sign(lx), az = Math.max(0, Math.abs(lz) - q.hz) * Math.sign(lz), ay = Math.max(0, p.y - q.h - q.y), d = Math.hypot(ax, ay, az); if (d >= m || d < .01) continue;
+      m = d; hit = 1; n.set((ax * q.c + az * q.s) / d, ay / d, (az * q.c - ax * q.s) / d);
+    } return hit ? m : Infinity;
+  }
   /** Push a sphere out of buildings and the ground. Returns impact normal or null. */
   collide(p, r) {
     let n = null; if (p.y < r) { p.y = r; n = _n.set(0, 1, 0); }

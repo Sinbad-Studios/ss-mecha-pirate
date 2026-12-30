@@ -62,19 +62,22 @@ the streets: Gravemaw orange, Dreadtide blue-green. A retry jumps to that round'
 
 ## Abilities
 - **Nitrous (Space):** tap for a kick, hold to burn at triple speed. Refills over time. Tuning: `NOS` in `src/main.js`.
-- **1 Broadside:** 12 explosive shells.
+- **1 Broadside:** 12 explosive shells, spent after 1000 m (`ABIL.broadside.range`).
   **2 Mirror Tide:** 2.8 s shield that blocks damage and sends magma back.
 - Cooldowns and numbers: `ABIL` in `src/abilities.js`.
 - **Wounds:** Dreadtide always has one on its underside (`wUnder`), in every round. Gravemaw's are on the chest, shoulders and back. Tuning: `WOUNDS` in `src/main.js`.
 - **Cutting stance:** at a wound the mech plants both feet on the titan's skin, whichever way that skin faces (sideways on the chest, upside down under the shoulders), legs spread wide. The cannon stows on its back and both hands swing the sword: two side cuts, then an overhead. The camera moves to the side to show it, and the wound glow dims while the mech stands on it.
+- **Critical cuts:** at a wound a green rectangle moves in to the mech and back out. Pressing cut as it crosses the lit frame lands a 190 damage overhead cut (plain cuts do 42 to 74), and the frame changes size. Each way takes 1.9 s in round 1, 1.55 s in round 2 and 1.25 s in round 3. A badly timed press turns it red and locks it for 0.7 s. Holding the button cuts as before. Tuning: `CRIT` in `src/main.js`.
 - **Grapple range:** 350 m to a wound or a helicopter, 300 m to a building; fired past that, the claw reaches the end of its chain and snaps back. A hooked helicopter and the mech haul each other in, meet halfway, and it is let go unharmed. Tuning: `GRAPPLE` in `src/main.js`.
 - **Mixing it up:** every phase has 2 or 3 purple wardstones for guns and 1 red one for the sword (2 + 1, then 3 + 1).
 - **Red wardstone:** guns, missiles and Broadside do nothing to it. Two cuts break it. The claw hooks it from up to 450 m and the mech hangs on beside it to cut; roll, boost or grapple lets go, and a hard hit knocks it off. It can still be cut while flying past within 42 m; near it the fire button cuts. Tuning: `RED`.
 - **Radioactive ward (switched off for now: `RAD.on` in `src/main.js`, or add `?aura` to the address to try it):** while the ward is up, being within 30 m of the boss does 3 damage a second, climbing to 17 after 5 s. The dose takes 18 s to wear off, so each visit in a row costs more. A TOO CLOSE warning shows while it burns. Tuning: `RAD`.
+- **Running:** with its soles within 5 m of the ground or a building, the mech lands and runs on it, whichever way it faces. The hips and chest twist against each other, the gun arm pumps and the sword trails low behind. Steering into a wall runs up it and over the roof. It never runs on the boss: finding the skin every frame cost too much. Boost, roll, grapple, Up or steering away takes off. Tuning: `RUN` in `src/main.js`; the gait is `Mech.gait`.
 - **Repair crates:** 3 lie in the streets, spread round the island, each giving back 25 armour. A fresh set lands every round and on a retry. A crate stays put if the armour is already full. Tuning: `PACK` in `src/health.js`.
 - **Critical armour:** under 20, a siren sounds and the screen edge pulses red.
 - **Grapple cooldown:** 2 s after the chain comes off (1 s in god mode), only while the ward is up. None while wounds are open. `GRAPPLE.cool`.
 - **Hooking the boss (experiment):** while the ward is up the claw bites any spot on the boss within 450 m and stays in it as the limb moves. It pulls at up to 420 m/s without using boost; steering bends the path. On arrival the mech springs off the skin, and it keeps most of its speed for about a second, also when let go early. Tuning: `SWING`.
 - **Line of sight:** the claw flies a straight line from the mech, so the boss's body, its tentacles and buildings block it (`src/sight.js`, exact against the skinned mesh). A blocked wound shows red with BLOCKED.
 - **Ward blast:** when the last wardstone breaks, a purple blast sweeps outwards and burns up every rock in the air.
+- **Missile range:** they lock only onto targets within 500 m, and a lock is lost past that. Tuning: `MISSILE` in `src/main.js`.
 - **Cannon range:** full damage inside 400 m, falling to 40% at 800 m, nothing beyond. Tuning: `GUN` in `src/main.js`.

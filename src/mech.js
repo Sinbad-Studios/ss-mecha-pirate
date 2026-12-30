@@ -66,7 +66,7 @@ export class Mech {
     if (R > .01) { const up = [-2.75, .1, -.22], fu = [-.3, 0, 0], hu = [1.25, 0, 0], mix = (a, b) => a.map((q, i) => lerp(q, b[i], R)); ra = mix(ra, up); fa = mix(fa, fu); ha = mix(ha, hu); kk = Math.max(kk, 24); }
     this.rot('armR', ...ra, kk, dt); this.n.armR.rotation.x += this.rackK * R * .22; this.rot('foreR', ...fa, kk, dt); this.rot('handR', ...ha, kk, dt); this.rot('cutlass', 0, 0, 0, k, dt); const gr = s.grapple ? 1 : 0; this.rot('armL', gr ? -1.45 - ap * .8 : -.15 + v.lean * .5 - w, 0, gr ? .05 : .3 + B * .2 + SL * .1 + SR * .45 - (this.slash > 0 ? this.tw * .3 : 0), 11, dt); this.rot('foreL', gr ? -.1 : -.6, 0, 0, 11, dt); if (G > .002 && s.aim) this.aimGun(s.aim, G);
     const sw = Math.sin(t * 1.3) * .04; const lg = s.grounded ? 0 : 1; this.rot('thighL', lerp(-.02, lerp(-.45, .28, clamp(fwd + .2)), lg) - A * .5 - SR * .85 + SL * .22 - step * .35, -hy * .55, .08 + SR * .22 - SL * .20, this.slash > 0 ? 16 : 7, dt); this.rot('thighR', lerp(.02, lerp(-.2, .42, clamp(fwd + .2)), lg) - A * .15 - SL * .95 + SR * .22 + step * .35, -hy * .55, -.08 - SL * .22 + SR * .20, this.slash > 0 ? 16 : 7, dt); this.rot('shinL', lg * (.55 + sw + B * .1 - SL * .3) + SR * .8, 0, 0, 6, dt); this.rot('shinR', lg * (.42 - sw + B * .15 - SR * .3) + A * .3 + SL * .95, 0, 0, 6, dt); this.rot('footL', lg * .35, 0, 0, 6, dt); this.rot('footR', lg * .4, 0, 0, 6, dt); this.rot('wingL', 0, .1 + B * .35 - .2 * sd + G * .9 /* clears the view of the gun */, -B * .22, 6, dt); this.rot('wingR', 0, -.1 - B * .35 - .2 * sd, B * .22, 6, dt);
-    this.stance(dt, s.stand, A);
+    this.gait(dt, s, G, R); this.stance(dt, s.stand, A);
     this.rag.update(dt, s.vel, s.yaw); r.updateMatrixWorld(true); const th = this.rag.thrust(clamp(.22 + Math.abs(fwd) * .25 + Math.max(0, vy) * .5 + (s.dodging ? 1 : 0)) * (s.grounded || s.attached ? .15 : 1) + B * .8 * (1 + (s.kick || 0) * .7)); this.jl.intensity = Math.min(th, 1) * 70 * rnd(.85, 1.1);
     this.flames.update(dt, t, th, B, s.vel, this.jl);
     for (const c of this.cloths) this.simCloth(c, dt, s.vel); this.blade(dt); this.u.uB.value *= Math.exp(-8 * dt);
@@ -89,6 +89,32 @@ export class Mech {
     const f = (dir, hx, q) => { _x1.copy(hx).addScaledVector(dir, -hx.dot(dir)).normalize(); _y1.copy(dir).negate(); return q.setFromRotationMatrix(_m.makeBasis(_x1, _y1, _z1.crossVectors(_x1, _y1))); };
     const qa = f(d1, h, _k1).multiply(f(_i6.copy(R[lo]).normalize(), XX, _k2).invert()), qb = f(d2, h, _k3).multiply(f(_i6.copy(R[end]).normalize(), XX, _k2).invert());
     N[end].quaternion.slerp(_k2.copy(qb).invert().multiply(qe), k); N[lo].quaternion.slerp(_k2.copy(qa).invert().multiply(qb), k); N[up].quaternion.slerp(qa, k);
+  }
+  /** Running or standing on a surface (see Game.running): the body turns to stand on it, the feet plant and push off, the arms swing. Blends in and out of the flying pose. */
+  gait(dt, s, G, R) {
+    const n = this.n, S = s.run, k = this.runK = damp(this.runK || 0, S ? 1 : 0, S ? 11 : 9, dt); if (S) this.runS = S; const Q = this.runS; if (k < .01 || !Q || s.attached) { this.body.position.x = 0; this.runF = null; return; }
+    const v = S ? Q.sp : (this.runV || 0) * Math.exp(-4 * dt), go = clamp(v / 45), fast = clamp(v / 100); this.runV = v; const step = 9 + v * .155, duty = clamp(7 / (2 * step), .1, .62), dir = Q.back ? -1 : 1, was = this.ph || 0; this.ph = was + v * dt / (2 * step);
+    const r = this.root, x = _g1.crossVectors(Q.u, Q.f); _k1.setFromRotationMatrix(_m.makeBasis(x, Q.u, Q.f)); r.quaternion.slerp(_k1, k);
+    // `sw` swings -1 with the left leg out in front, +1 with the right; `late` follows it, so the shoulders trail the hips; `on` is +1 with the weight on the left foot, -1 on the right
+    const T2 = Math.PI * 2, ph = this.ph - duty / 2, sw = Math.sin(ph * T2) * go * dir, late = Math.sin((ph - .06) * T2) * go * dir, on = Math.cos(ph * T2) * go, free = this.slash > 0 ? 0 : 1, calm = 1 - .65 * Math.max(G, R);
+    // leans into the run and into turns, sinks on each landing, floats between them, and shifts over the foot it stands on
+    const pf = this.runF ??= Q.f.clone(), turn = clamp(_g2.subVectors(Q.f, pf).dot(x) / Math.max(dt, .004) * .16, -.32, .32) * go; pf.copy(Q.f); this.bank = damp(this.bank || 0, turn, 7, dt);
+    const b = this.body.rotation, P = this.body.position; b.x = lerp(b.x, dir * (.06 + .36 * fast), k); b.y = 0; b.z = lerp(b.z, -this.bank, k); P.y = lerp(P.y, Math.cos(ph * 2 * T2) * -.6 * go, k); P.x = on * .3 * k;
+    // the hips reach forward with the leading leg and drop on the free side; the chest twists and tips the other way; the head stays on the target
+    let tw = 0; if (s.aim) { _g2.copy(s.aim).sub(r.position); tw = clamp(Math.atan2(_g2.dot(x), _g2.dot(Q.f)), -1.15, 1.15) * Math.max(G, R, .35); } this.look = damp(this.look || 0, tw, 9, dt);
+    const N = (o, X, Y_, Z_, j) => { const q = n[o].rotation; q.x = lerp(q.x, X, j); q.y = lerp(q.y, Y_, j); q.z = lerp(q.z, Z_, j); }, HIP = .44, CHEST = .4 * calm, kf = k * free;
+    N('hips', .08 * fast, sw * HIP, on * .13, kf); N('torso', .05 + .1 * fast + this.jolt.x, this.look * .75 - sw * HIP - late * CHEST + this.jolt.y, on * -.21, kf); N('head', -.42 * fast, this.look * .3 + late * CHEST, on * .08, k);
+    // the gun arm pumps, its elbow folding as the fist drives forward and across; the sword arm is swept back, blade trailing low, and only sways with the shoulders
+    if (free) { const j = k * (1 - R); N('armR', lerp(.25, .8, go) + late * .22, 0, -.3 - .22 * go, j); N('foreR', -.4 + late * .12, 0, 0, j); N('handR', lerp(.3, 1.98, go) - late * .1, 0, 0, j); }
+    if (!s.grapple && G < .98) { const fw = clamp(.5 + late * .5), j = k * (1 - G); N('armL', .25 - late * .85, -.35 * fw * go, .3 - .08 * go, j); N('foreL', -.45 - go * lerp(.4, 1, fw), 0, 0, j); }
+    // legs: planted feet slide back under the body exactly as fast as it moves; the others swing through
+    r.updateMatrixWorld(true); n.hips.getWorldQuaternion(_k5).invert(); const H = S ? Math.min(Q.d, 10.5) : 9.5, half = duty * step, foot = _g3;
+    for (const [q, i] of [['L', 0], ['R', 1]]) {
+      const c = ((this.ph + i * .5) % 1 + 1) % 1, side = i ? -1 : 1; let z, h = 0, tilt = 0; if (c < duty) { const u = c / duty; z = lerp(half, -half, u); tilt = smooth(.7, 1, u) * .5 * go; } else { const u = (c - duty) / (1 - duty), e = u * u * (3 - 2 * u); z = lerp(-half, half, e); z += half * .3 * Math.sin(Math.PI * smooth(.45, 1, u)); h = Math.sin(Math.PI * Math.pow(u, .75)) * (1.2 + 4.3 * fast) * go; tilt = lerp(1.35, -.35, smooth(.1, .8, u)) * go * Math.sin(Math.PI * Math.min(1, u + .25)); }
+      z = z * go * dir + (1 - go) * (i ? -1 : 1.1); foot.copy(r.position).addScaledVector(Q.u, 1.35 - H + h).addScaledVector(Q.f, z).addScaledVector(x, side * lerp(2.5, 1.25, go));
+      _k4.setFromAxisAngle(x, tilt * dir).multiply(_k1).premultiply(_k5); n.hips.worldToLocal(_c.copy(foot)); this.reach('thigh' + q, 'shin' + q, 'foot' + q, _c, _d.copy(Q.f).addScaledVector(x, side * .12).addScaledVector(Q.u, .1).applyQuaternion(_k5), _k4, 1, k);
+      if (S && go > .3 && k > .6) { const a = was + i * .5, b = this.ph + i * .5; if (Math.floor(b) > Math.floor(a)) this.ontread?.(foot.addScaledVector(Q.u, -1.2), Q.u, .4 + .6 * fast); }
+    }
   }
   /** Standing on the titan: feet planted on its skin, both hands on the sword. The blade is posed first and the arms follow it. `k` blends from the flying pose. */
   stance(dt, F, k) {
@@ -124,4 +150,4 @@ const GUARD = [V(-.4, 1.6, 3.2), V(.12, .8, .6), V(0, -.6, .8)];
 const cutDown = m => [[V(-1.5 * m, 5.2, 1.7), V(-.55 * m, .75, -.45), V(-.3 * m, .5, 1)], [V(-.3 * m, 3.5, 3.9), V(-.15 * m, .45, .9), V(.5 * m, -1, .4)], [V(.9 * m, 1, 3.3), V(.45 * m, -.6, .65), V(.5 * m, -.6, -.7)]];
 const CUTS = [cutDown(1), cutDown(-1), [[V(0, 6.9, 1.1), V(0, .4, -.9), V(0, 1, .5)], [V(0, 5.1, 3.6), V(0, .8, .6), V(0, -.5, .9)], [V(0, .8, 3.6), V(0, -.55, .83), V(0, -.85, -.5)]]];
 const _i1 = V(), _i2 = V(), _i3 = V(), _i4 = V(), _i5 = V(), _i6 = V(), _x1 = V(), _y1 = V(), _z1 = V(), XX = V(1, 0, 0), _k1 = new T.Quaternion(), _k2 = new T.Quaternion(), _k3 = new T.Quaternion(), _k4 = new T.Quaternion(), _k5 = new T.Quaternion();
-const _a = V(), _a2 = V(), _b = V(), _c = V(), _d = V(), _s = V(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _q3 = new T.Quaternion(), _m = new T.Matrix4(), _e = new T.Euler();
+const _g1 = V(), _g2 = V(), _g3 = V(), _a = V(), _a2 = V(), _b = V(), _c = V(), _d = V(), _s = V(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _q3 = new T.Quaternion(), _m = new T.Matrix4(), _e = new T.Euler();
