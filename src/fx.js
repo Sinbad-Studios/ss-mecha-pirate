@@ -43,6 +43,9 @@ export class FX {
       const m = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 96, 1, true).translate(0, .5, 0), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { c: U(new T.Color()), a: U(0) }, vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, fragmentShader: `varying vec2 u;uniform vec3 c;uniform float a;void main(){gl_FragColor=vec4(c*a*pow(1.-u.y,2.5),1.);}` }));
       m.visible = false; m.frustumCulled = false; eng.scene.add(m); return { m, t: 1, d: 1, r: 1, h: 1 };
     });
+    // one big energy blast: a shell of torn light that sweeps outwards
+    this.wv = { t: 1, d: 1, r: 1, R: 0, p: V() }; this.wu = { c: U(new T.Color()), a: U(0), t: U(0) }; this.wm = new T.Mesh(new T.IcosahedronGeometry(1, 24), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: this.wu, vertexShader: `varying vec3 n,v,o;void main(){o=position;n=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}`, fragmentShader: `varying vec3 n,v,o;uniform vec3 c;uniform float a,t;float w(vec3 p){return sin(p.x+sin(p.y*1.7+t*5.))*sin(p.y*1.3+sin(p.z*1.9-t*4.))*sin(p.z*1.1+sin(p.x*1.5));}void main(){float f=pow(1.-abs(dot(normalize(n),normalize(v))),2.2),k=w(o*9.)+.5*w(o*21.+3.),l=smoothstep(.16,.0,abs(k));gl_FragColor=vec4(c*a*(f*f*.8+l*(.035+f*.55)+.006),1.);}` }));
+    this.wm.visible = false; this.wm.frustumCulled = false; eng.scene.add(this.wm);
     // muzzle/explosion lights
     this.lights = Array.from({ length: 3 }, () => { const l = new T.PointLight(0xff8840, 0, 420, 1.6); eng.scene.add(l); return { l, k: 0, d: 1 }; });
   }
@@ -63,6 +66,8 @@ export class FX {
   chunks(p, n, sp, size, up = 1) { for (let i = 0; i < n; i++) { const c = this.rk[this.ri = (this.ri + 1) % 260]; c.on = true; c.p.copy(p).add(_r.set(rnd(-1, 1), rnd(0, .5), rnd(-1, 1)).multiplyScalar(size * 3)); c.v.set(rnd(-1, 1), rnd(.4, 1.6) * up, rnd(-1, 1)).multiplyScalar(sp); c.w.set(rnd(-3, 3), rnd(-3, 3), rnd(-3, 3)); c.s = size * rnd(.25, 1.1); } }
   /** Expanding ring. Lies flat on the ground, or square to `axis` (unit vector) with its skirt trailing along it. */
   ring(p, r, h, d, col, axis = UP) { const x = this.rings.find(q => q.t >= q.d) || this.rings[0]; x.m.position.copy(p); x.m.quaternion.setFromUnitVectors(UP, axis); x.r = r; x.h = h; x.d = d; x.t = 0; x.m.material.uniforms.c.value.set(...col); x.m.visible = true; }
+  /** Energy blast from p, out to r metres in d seconds. `wv.R` is how far its front has got while `wv.t < wv.d`. */
+  blast(p, r, d, col) { const w = this.wv; w.p.copy(p); w.r = r; w.d = d; w.t = w.R = 0; this.wu.c.value.set(...col); this.wm.position.copy(p); this.wm.scale.setScalar(1); this.wm.visible = true; }
   quake(k, p) { const d = p ? p.distanceTo(this.eng.camera.position) : 0; this.shake = Math.min(3.2, Math.max(this.shake, k * clamp(1 - d / 2100, .08, 1))); }
   update(dt) {
     const L = this.live, cam = this.eng.camera.position, D = this.eng.camera.getWorldDirection(_d); this.shake *= Math.exp(-2.6 * dt);
@@ -72,6 +77,7 @@ export class FX {
     this.geo.instanceCount = j; for (const a of [this.aP, this.aC, this.aM, this.aV]) { a.clearUpdateRanges(); a.addUpdateRange(0, j * a.itemSize); a.needsUpdate = true; }
     let any = false; this.rk.forEach((c, i) => { if (!c.on) return; any = true; c.v.y -= 32 * dt; c.p.addScaledVector(c.v, dt); c.r.x += c.w.x * dt; c.r.y += c.w.y * dt; c.r.z += c.w.z * dt; if (c.p.y < c.s * .3) { if (c.v.y < -14) { c.v.multiplyScalar(.35); c.v.y *= -.8; c.p.y = c.s * .3; if (c.s > 2.5) this.dust(c.p, c.s * 2.5, 1); } else { c.p.y -= dt * 2; if (c.p.y < -c.s) { c.on = false; } c.v.set(0, 0, 0); } } this.rocks.setMatrixAt(i, this._m.compose(c.p, this._q.setFromEuler(c.r), _r.setScalar(c.on ? c.s : 0))); }); if (any) this.rocks.instanceMatrix.needsUpdate = true;
     for (const x of this.rings) if (x.t < x.d) { x.t += dt; const t = x.t / x.d; if (t >= 1) { x.m.visible = false; continue; } const r = x.r * (1 - (1 - t) ** 1.6); x.m.scale.set(r, x.h * (1 - t * .6), r); x.m.material.uniforms.a.value = (1 - t) ** 1.5; }
+    const w = this.wv; if (w.t < w.d) { w.t += dt; const t = Math.min(1, w.t / w.d); w.R = w.r * (1 - (1 - t) ** 2); this.wm.scale.setScalar(Math.max(1, w.R)); this.wu.t.value = w.t; this.wu.a.value = (1 - t) ** .8; if (t >= 1) this.wm.visible = false; }
     for (const l of this.lights) { l.t = (l.t ?? 0) + dt; l.l.intensity = l.k * Math.max(0, 1 - l.t / l.d) ** 2; }
   }
 }

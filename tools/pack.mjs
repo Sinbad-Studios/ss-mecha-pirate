@@ -20,7 +20,6 @@ if(want('mech')){await pack(await io.read(`${S}/mout/mech.glb`),`${A}/mech.glb`)
   // R=ao, G=rough, B=metal, emissive mask separate
   const [ao,rm]=await Promise.all(['ao','rm'].map(k=>sharp(`${S}/mout/mech_${k}.png`).resize(2048,2048).removeAlpha().raw().toBuffer()));
   const o=Buffer.alloc(2048*2048*3),e=Buffer.alloc(2048*2048);for(let i=0;i<e.length;i++){o[i*3]=ao[i*3];o[i*3+1]=rm[i*3+1];o[i*3+2]=rm[i*3+2];e[i]=rm[i*3];}
-  webp(o,'x',1);jobs.pop();
   jobs.push(sharp(o,{raw:{width:2048,height:2048,channels:3}}).webp({quality:84,smartSubsample:true}).toFile(`${A}/tex/mech_orm.webp`),sharp(e,{raw:{width:2048,height:2048,channels:1}}).webp({quality:80}).toFile(`${A}/tex/mech_e.webp`));}
 if(want('city')){const meta=JSON.parse(fs.readFileSync(`${S}/bout/buildings.json`));const doc=new Document();
   for(const m of meta)F.mergeDocuments(doc,await io.read(`${S}/bout/b_${m.key}.glb`));

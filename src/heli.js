@@ -96,19 +96,23 @@ export class Helis {
     // now and then a crew pushes in close for a better shot
     if (g.state === 'fight' && !(titan.stag > 0) && (this.boldT -= dt) < 0) { const c = this.list.filter(h => !h.down && !h.away && Math.abs(this.rel(h, titan).an) < 1.1).sort((x, y) => x.r - y.r)[0]; this.boldT = c ? rnd(20, 32) : 2; if (c) { c.bold = 16; c.rT = 335; c.yT = clamp(c.y0, 430, 560); c.spT = 9; c.next = 16; } }
     this.list.forEach((h, k) => {
-      const G = h.army ? this.army : this.news; if (h.down) this.wreck(h, dt, g); else this.fly(h, dt, titan, player);
+      const G = h.army ? this.army : this.news; if (h.down) this.wreck(h, dt, g); else this.fly(h, dt, titan, player, g.grap?.reel && g.grap.h === h ? g.grap : null);
       if (!h.down) this.hazard(h, g); this.place(h, k, G, h.down === 2 ? 0 : G.sc, dt, titan, player);
     });
     for (const G of [this.army, this.news]) for (const [m] of G.draw) m.instanceMatrix.needsUpdate = true; this.beams.instanceMatrix.needsUpdate = true; this.pg.attributes.position.needsUpdate = this.pg.attributes.col.needsUpdate = true;
   }
-  fly(h, dt, titan, player) {
+  /** Let go after being hauled in: it lurches off sideways, then finds its way back to its orbit. */
+  fling(h, from) { h.dodge = 1.1; h.jink = V().subVectors(h.p, from).setY(0).normalize().multiplyScalar(70); h.jink.y = -25; h.roll += (Math.random() < .5 ? -1 : 1) * .7; h.pit += .3; }
+  /** `tow` is the player's grapple while it has hold of this one. */
+  fly(h, dt, titan, player, tow) {
       if ((h.next -= dt) < 0) this.plan(h); h.bold = Math.max(0, (h.bold || 0) - dt); h.dodge = Math.max(0, (h.dodge || 0) - dt); if (h.away && h.r < 800) h.away = 0; h.r = damp(h.r, h.rT, h.bold > 0 ? .4 : h.away ? .16 : .12, dt); h.y = damp(h.y, h.yT, .25, dt); h.sp = damp(h.sp, h.spT, .5, dt); h.a += h.dir * h.sp / h.r * dt;
       const t = this.t + h.ph * 9; b_.set(this.c.x + Math.sin(h.a) * h.r, h.y + Math.sin(t * .7) * 3, this.c.z + Math.cos(h.a) * h.r);
-      const d = a_.copy(b_).add(h.off).sub(player).length(); if (d < 85) h.off.addScaledVector(a_.normalize(), (85 - d) * dt * 4); if (h.dodge > 0) h.off.addScaledVector(h.jink, dt); h.off.multiplyScalar(Math.exp(-.5 * dt)); b_.add(h.off); // give way to the mech
+      const d = a_.copy(b_).add(h.off).sub(player).length(); if (d < 85 && !tow) h.off.addScaledVector(a_.normalize(), (85 - d) * dt * 4); if (h.dodge > 0) h.off.addScaledVector(h.jink, dt); h.off.multiplyScalar(Math.exp(-.5 * dt)); c_.copy(b_); b_.add(h.off); // give way to the mech
+      if (tow) { tow.half = Math.min(tow.half, player.distanceTo(tow.mid)); b_.copy(tow.mid).addScaledVector(tow.dir, tow.half); h.off.subVectors(b_, c_); }
       if (h.live) h.v.lerp(a_.subVectors(b_, h.p).divideScalar(dt).clampLength(0, 130), 1 - Math.exp(-3 * dt)); h.p.copy(b_);
       const face = Math.atan2(titan.pos.x - h.p.x, titan.pos.z - h.p.z), go = h.v.lengthSq() > 4 ? Math.atan2(h.v.x, h.v.z) : face, want = h.army ? go + angDiff(go, face) * .12 : go + angDiff(go, face) * (h.sp < 20 ? 1 : .6);
-      if (!h.live) { h.yaw = want; h.live = 1; } const dy = clamp(angDiff(h.yaw, want), -.7, .7) * (1 - Math.exp(-1.6 * dt)); h.yaw += dy; const f = Math.sin(h.yaw) * h.v.x + Math.cos(h.yaw) * h.v.z, s = Math.cos(h.yaw) * h.v.x - Math.sin(h.yaw) * h.v.z;
-      h.pit = damp(h.pit, clamp(f * .0032, -.2, .2), 1.5, dt); h.roll = damp(h.roll, clamp(-s * .0045 - dy / dt * .35, -.4, .4) + Math.sin(t * 1.3) * .012, 1.5, dt);
+      if (!h.live) { h.yaw = want; h.live = 1; } const dy = tow ? 0 : clamp(angDiff(h.yaw, want), -.7, .7) * (1 - Math.exp(-1.6 * dt)); h.yaw += dy; const f = Math.sin(h.yaw) * h.v.x + Math.cos(h.yaw) * h.v.z, s = Math.cos(h.yaw) * h.v.x - Math.sin(h.yaw) * h.v.z;
+      h.pit = damp(h.pit, clamp(f * .0032, -.2, .2), 1.5, dt); h.roll = damp(h.roll, clamp(-s * .0045 - dy / dt * .35, -.4, .4) + Math.sin(t * 1.3) * .012, 1.5, dt); if (tow) { h.roll += Math.sin(t * 23) * 1.6 * dt; h.pit += Math.sin(t * 17) * 1.2 * dt; }
       this.near = Math.min(this.near, d);
   }
   place(h, k, G, sc, dt, titan, player) {

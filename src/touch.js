@@ -6,7 +6,7 @@ const ICON = {
   cut: '<path d="M20 3C13 5 7 10 5 16l3 3c6-2 11-8 12-16zM4 15l5 5M3 21l3-3"/>',
   nos: '<path d="M5 5l7 7-7 7M12 5l7 7-7 7"/>', roll: '<path d="M4 12a8 8 0 1 1 3 6.2M4 20v-5h5"/>',
   missile: '<path d="M12 2c3 3 4 6 4 10v5H8v-5c0-4 1-7 4-10zM8 14l-3 4h3M16 14l3 4h-3M12 19v3"/>',
-  grapple: '<path d="M12 8v13M5 13c0 5 3 8 7 8s7-3 7-8M3 15l2-3 3 2M21 15l-2-3-3 2"/><circle cx="12" cy="5" r="2.5"/>',
+  grapple: '<path d="M12 2v5M9 7h6l1 4H8zM8 11l-4 4 3 7M16 11l4 4-3 7M12 11v8"/>',
   broadside: '<circle cx="7" cy="8" r="3"/><circle cx="17" cy="8" r="3"/><circle cx="12" cy="16" r="3"/>',
   bind: '<rect x="2" y="9" width="10" height="6" rx="3"/><rect x="12" y="9" width="10" height="6" rx="3"/><path d="M9 12h6"/>',
   mirror: '<path d="M12 2l8 3v7c0 5-4 8-8 10-4-2-8-5-8-10V5z"/><path d="M8 13l7-7"/>',
@@ -57,7 +57,7 @@ export class Touch {
   set(k, c, v) { const id = k + c; if (this.cache[id] === v) return; this.cache[id] = v; const b = $('t-' + k); if (c === 't') b.children[1].textContent = v; else if (c[0] === '.') b.classList.toggle(c.slice(1), v); else b.style.setProperty(c, v); }
   draw() {
     const g = this.g, p = g.pl, ab = g.ab; for (const k of ['broadside', 'bind', 'mirror']) { const c = ab.cd[k]; this.set(k, '--v', (c / ab.max(k)).toFixed(2)); this.set(k, 't', c > 0 ? String(Math.ceil(c)) : ''); this.set(k, '.off', c > 0); }
-    this.set('nos', '--v', (1 - p.nos / 100).toFixed(2)); this.set('nos', '.off', !!p.nosLock); this.set('missile', '--v', (1 - p.mis / 8).toFixed(2)); this.set('missile', 't', String(g.locks.length || Math.floor(p.mis))); this.set('missile', '.hot', g.locks.length > 0); this.set('grapple', '.hot', !!g.gt && !p.attached); this.set('roll', '--v', (clamp(p.dcd / .85)).toFixed(2)); this.set('roll', '.hot', p.attached && p.zap > 0);
+    this.set('nos', '--v', (1 - p.nos / 100).toFixed(2)); this.set('nos', '.off', !!p.nosLock); this.set('missile', '--v', (1 - p.mis / 8).toFixed(2)); this.set('missile', 't', String(g.locks.length || Math.floor(p.mis))); this.set('missile', '.hot', g.locks.length > 0); this.set('grapple', '.hot', !!(g.gt || g.gh) && !p.attached); this.set('roll', '--v', (clamp(p.dcd / .85)).toFixed(2)); this.set('roll', '.hot', p.attached && p.zap > 0);
     const cut = !!p.attached; if (this.cut !== cut) { this.cut = cut; $('t-fire').firstChild.innerHTML = ICON[cut ? 'cut' : 'fire']; $('t-fire').lastChild.textContent = cut ? 'Cut' : 'Fire'; }
   }
 }
