@@ -2,7 +2,7 @@
 
 ## Models: Blendkit (blendkit.com, formerly BlenderKit)
 Royalty-free licence: use inside a game is allowed; reselling the models as models is not.
-The titan is a heavily modified version of the first entry. The rest are the city towers.
+The titan is a heavily modified version of the first entry. The last is the army helicopter. The rest are the city towers.
 
 - Mutant Insectoid Monster by Silent Wolf (royalty free), asset id 212bd96f-0796-41f5-b246-006bfbb745ab
 - Office Building by Abraham Ballesteros (royalty free), asset id 0865bb83-870b-48ca-9760-21a84d6c4b32
@@ -16,9 +16,14 @@ The titan is a heavily modified version of the first entry. The rest are the cit
 - Office Building by Abraham Ballesteros (royalty free), asset id fb8cd544-7e1f-4d8b-917a-a986c1d67936
 - Apartment Building by Abraham Ballesteros (royalty free), asset id cd02067c-a89a-4617-8fe4-5580e29c5362
 - Office Building by Abraham Ballesteros (royalty free), asset id 95217e58-76a2-43cf-b2b6-88cab184862a
+- Chinhook CH-47 military helicopter by 3DAssets Kit (royalty free), asset id a08202f6-dadb-4e8c-95ca-107225bfa575
 
 ## Sky and surface scans: Poly Haven (polyhaven.com), CC0
 belfast_sunset_puresky, asphalt_02, rock_face_03, concrete_debris, concrete_wall_006
+
+## Sound: Mixkit (mixkit.co)
+Arm hit (`assets/audio/arm-hit.m4a`) mixes "Explosion hit" (1704) and "Body impact falling into the sand" (2498)
+Cutlass hit (`assets/audio/sword-hit.m4a`) is "Sword cutting flesh" (2788), trimmed
 
 ## Fonts: SIL Open Font License
 Pirata One, Chakra Petch
@@ -26,4 +31,4 @@ Pirata One, Chakra Petch
 ## Code: MIT
 three.js r188 (bundled in lib/three.js), meshoptimizer decoder
 
-The mech, titan spires, wardstones, smoke and explosion sheets, sound and all other code are original to this project.
+The mech, news helicopter, titan spires, wardstones, smoke and explosion sheets, all other sound and all other code are original to this project.

@@ -38,6 +38,5 @@ Target 60 fps at 1080p on a recent laptop; quality scales down automatically.
 - **Nitrous (Space):** tap for a kick, hold to burn at triple speed. Refills over time. Tuning: `NOS` in `src/main.js`.
 - **1 Broadside:** 12 explosive shells. **2 Chain Bind:** cancels the attack and holds the titan 5 s; during a stagger it adds 4 s instead.
   **3 Mirror Tide:** 2.8 s shield that blocks damage and sends magma back.
-- **4 Black Flag:** charged by dealing damage. 9 s of 1.7x damage, free nitrous, faster cooldowns and flying cutlass waves.
 - Cooldowns and numbers: `ABIL` in `src/abilities.js`.
 - **Cannon range:** full damage inside 400 m, falling to 40% at 800 m, nothing beyond. Tuning: `GUN` in `src/main.js`.

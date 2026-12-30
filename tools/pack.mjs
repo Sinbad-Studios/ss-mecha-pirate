@@ -39,5 +39,9 @@ if(want('env')){const P=`${S}/ph/`;fs.copyFileSync(P+'sky_1k.hdr',A+'/sky_1k.hdr
   for(let i=0;i<W*H;i++){let l=0;for(let c=0;c<3;c++){const v=h.data[i*4+c];l+=v;o[i*3+c]=Math.round(Math.sqrt(v/(1+v))*255);}if(l>best){best=l;bi=i;}}
   console.log('sky',W,h.height,'sun u',(bi%W)/W,'v',Math.floor(bi/W)/h.height,'lum',best);
   jobs.push(sharp(o,{raw:{width:W,height:H,channels:3}}).webp({quality:88,smartSubsample:true}).toFile(`${A}/tex/sky.webp`));}
+if(want('heli')){const H=`${S}/hout/`;await pack(await io.read(H+'heli.glb'),`${A}/heli.glb`);
+  webp(H+'ch_albedo.png','tex/heli_d',1024,82,x=>x.removeAlpha());webp(H+'ch_normal.png','tex/heli_n',512,84,x=>x.removeAlpha());
+  const [ao,ro,me]=await Promise.all(['ao','roughness','metalness'].map(k=>sharp(`${H}ch_${k}.png`).resize(512,512).removeAlpha().extractChannel(0).raw().toBuffer())),o=Buffer.alloc(512*512*3);
+  for(let i=0;i<512*512;i++){o[i*3]=ao[i];o[i*3+1]=ro[i];o[i*3+2]=me[i];}jobs.push(sharp(o,{raw:{width:512,height:512,channels:3}}).webp({quality:82,smartSubsample:true}).toFile(`${A}/tex/heli_orm.webp`));}
 if(want('fx')){for(const k of ['smoke','boom'])jobs.push(sharp(`${S}/fx/${k}.png`).webp({quality:86,alphaQuality:88}).toFile(`${A}/tex/${k}.webp`));}
 await Promise.all(jobs);console.log('packed');

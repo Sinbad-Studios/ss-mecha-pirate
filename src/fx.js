@@ -34,7 +34,9 @@ export class FX {
     const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; eng.fxScene.add(mesh); this.mat = m;
     // debris
     const rg = new T.IcosahedronGeometry(1, 1), pa = rg.attributes.position, seen = {}; for (let i = 0; i < pa.count; i++) { const k = [pa.getX(i), pa.getY(i), pa.getZ(i)].map(x => x.toFixed(3)).join(); const f = seen[k] ??= rnd(.55, 1.1); pa.setXYZ(i, pa.getX(i) * f, pa.getY(i) * f * .8, pa.getZ(i) * f); } rg.computeVertexNormals();
-    this.rocks = new T.InstancedMesh(rg, new T.MeshStandardMaterial({ map: tex.rock_d, normalMap: tex.rock_n, roughness: .95, color: 0xb0a8a0 }), 260); this.rocks.castShadow = true; this.rocks.frustumCulled = false; eng.scene.add(this.rocks);
+    // explosions light the rubble from a few metres away: cap it so it stays rock instead of a white shape
+    const rm = new T.MeshStandardMaterial({ map: tex.rock_d, normalMap: tex.rock_n, roughness: .95, color: 0xb0a8a0 }); rm.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight/=max(1.,max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b))/(diffuseColor.r*1.6+.1));\n#include <opaque_fragment>'); };
+    this.rocks = new T.InstancedMesh(rg, rm, 260); this.rocks.castShadow = true; this.rocks.frustumCulled = false; eng.scene.add(this.rocks);
     this.rk = Array.from({ length: 260 }, () => ({ on: false, p: V(), v: V(), r: new T.Euler(), w: V(), s: 1 })); this.ri = 0; this._m = new T.Matrix4(); this._q = new T.Quaternion(); for (let i = 0; i < 260; i++) this.rocks.setMatrixAt(i, this._m.makeScale(0, 0, 0));
     // pooled shockwave rings
     this.rings = Array.from({ length: 8 }, () => {
@@ -54,12 +56,13 @@ export class FX {
   glow(p, s, c, life = .15, v) { this.add(2, p, v, { life, size: s, grow: s * .6, r: c[0], g: c[1], b: c[2] }); }
   boom(p, s, o = {}) {
     this.add(1, p, null, { life: (o.life ?? .75) + s * .012, size: s * .75, grow: s * 1.35, r: 1.6, g: 1.6, b: 1.6, heat: o.heat ?? 1.4 }); if (s > 10) for (let i = 0; i < 3; i++) this.add(1, _p.copy(p).add(_r.set(rnd(-1, 1), rnd(-.5, 1), rnd(-1, 1)).multiplyScalar(s * .55)), null, { life: rnd(.7, 1.1) + s * .012, size: s * .4, grow: s * .9, r: 1.5, g: 1.5, b: 1.5, heat: 1.2 });
-    this.glow(p, s * 3.2, [5, 2, .7], .22); this.sparks(p, Math.min(26, 5 + s * .8), 22 + s * 3, { size: .2 + s * .012 }); if (!o.nosmoke) this.smoke(p, s * .9, s > 10 ? 4 : 1, { c: .22, life: 2.4 + s * .04, a: .6, heat: .15 }); if (s > 8) this.light(p, s * 1.2e4, .5);
+    this.glow(p, s * 3.2, [5, 2, .7], .22); this.sparks(p, Math.min(26, 5 + s * .8), 22 + s * 3, { size: .2 + s * .012 }); if (!o.nosmoke) this.smoke(p, s * .9, s > 10 ? 4 : 1, { c: .22, life: 2.4 + s * .04, a: .6, heat: .15 }); if (s > 8) this.light(p, s * 1.2e4 * (o.lit ?? 1), .5);
   }
   dust(p, s, n = 6) { this.smoke(p, s, n, { c: .62, life: 5, vel: .4, a: .7, gy: 1.5, spread: .9 }); }
   light(p, k, d = .4, c = 0xff8840) { const l = this.lights.reduce((a, b) => a.l.intensity < b.l.intensity ? a : b); l.l.position.copy(p); l.k = k; l.d = d; l.t = 0; l.l.color.set(c); l.l.intensity = k; }
   chunks(p, n, sp, size, up = 1) { for (let i = 0; i < n; i++) { const c = this.rk[this.ri = (this.ri + 1) % 260]; c.on = true; c.p.copy(p).add(_r.set(rnd(-1, 1), rnd(0, .5), rnd(-1, 1)).multiplyScalar(size * 3)); c.v.set(rnd(-1, 1), rnd(.4, 1.6) * up, rnd(-1, 1)).multiplyScalar(sp); c.w.set(rnd(-3, 3), rnd(-3, 3), rnd(-3, 3)); c.s = size * rnd(.25, 1.1); } }
-  ring(p, r, h, d, col) { const x = this.rings.find(q => q.t >= q.d) || this.rings[0]; x.m.position.copy(p); x.r = r; x.h = h; x.d = d; x.t = 0; x.m.material.uniforms.c.value.set(...col); x.m.visible = true; }
+  /** Expanding ring. Lies flat on the ground, or square to `axis` (unit vector) with its skirt trailing along it. */
+  ring(p, r, h, d, col, axis = UP) { const x = this.rings.find(q => q.t >= q.d) || this.rings[0]; x.m.position.copy(p); x.m.quaternion.setFromUnitVectors(UP, axis); x.r = r; x.h = h; x.d = d; x.t = 0; x.m.material.uniforms.c.value.set(...col); x.m.visible = true; }
   quake(k, p) { const d = p ? p.distanceTo(this.eng.camera.position) : 0; this.shake = Math.min(3.2, Math.max(this.shake, k * clamp(1 - d / 2100, .08, 1))); }
   update(dt) {
     const L = this.live, cam = this.eng.camera.position, D = this.eng.camera.getWorldDirection(_d); this.shake *= Math.exp(-2.6 * dt);
@@ -72,7 +75,7 @@ export class FX {
     for (const l of this.lights) { l.t = (l.t ?? 0) + dt; l.l.intensity = l.k * Math.max(0, 1 - l.t / l.d) ** 2; }
   }
 }
-const _p = V(), _r = V(), _v = V(), _d = V();
+const UP = V(0, 1, 0), _p = V(), _r = V(), _v = V(), _d = V();
 /** Volumetric-looking additive beam between two points. */
 export class Beam {
   constructor(scene, col, core = [1, 1, 1]) {

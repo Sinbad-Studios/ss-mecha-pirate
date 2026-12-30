@@ -51,7 +51,7 @@ const setCls = (g, cls, col, ao = 1) => { const n = g.attributes.position.count,
 
 export class City {
   constructor(eng, fx, gltf, meta, tex, seed) {
-    this.eng = eng; this.fx = fx; this.list = []; this.grid = new Map(); this.falling = []; this.uT = U(0); this.lost = 0;
+    this.eng = eng; this.fx = fx; this.list = []; this.grid = new Map(); this.falling = []; this.burn = []; this.uT = U(0); this.lost = 0;
     this.seed = seed; const S = eng.scene, geo = {}; for (const sc of gltf.scenes) sc.traverse(o => { if (o.isMesh) { sc.updateMatrixWorld(true); const g = o.geometry; g.applyMatrix4(o.matrixWorld); geo[o.name.replace('_data', '')] = g; } });
     const get = (k, id) => geo[k + '_' + id] || Object.entries(geo).find(([n]) => n.startsWith(k + '_' + id))[1];
     this.types = meta.map(m => ({ ...m, hi: get('hi', m.key), lo: get('lo', m.key), w: m.dim[0], d: m.dim[1], h: m.dim[2], items: [] }));
@@ -198,10 +198,18 @@ export class City {
   }
   ray(o, d, max) { const p = _p2.copy(o); for (let t = 0; t < max; t += 6) { if (p.y < 0) return t; if (this.hit(p)) return t; p.addScaledVector(d, 6); } return Infinity; }
   collapse(b, dir) { if (b.fall || !b.alive) return; b.fall = .001; b.vy = 0; b.dx = dir ? clamp(dir.z / 40, -1, 1) : rnd(-1, 1); b.dz = dir ? clamp(-dir.x / 40, -1, 1) : rnd(-1, 1); b.dust = 0; this.falling.push(b); this.lost++; const w = Math.max(b.hx, b.hz); this.fx.dust(_p2.set(b.x, b.h * .4, b.z), w * 1.3, 5); this.fx.chunks(_p2, Math.min(14, 3 + b.h / 12 | 0), 26, w * .16); this.fx.quake(b.h / 160, _p2); this.onfall?.(b); }
+  /** Back a point out of the building it struck, against its travel, so effects show on the face and not inside the walls. */
+  surface(p, v) { const k = 1.5 / (v.length() || 1); for (let i = 0; i < 24 && this.hit(p, 1.5); i++) p.addScaledVector(v, -k); return p; }
+  /** The player's explosives: low blocks fall to one hit, the tallest towers take four. Damaged buildings smoke until they go. */
+  blast(p, dir) {
+    const b = this.hit(p, 6); if (!b) return false; b.hurt = (b.hurt || 0) + 1; const need = b.h < 45 ? 1 : b.h < 90 ? 2 : b.h < 150 ? 3 : 4;
+    this.fx.dust(p, 15, 4); this.fx.chunks(p, 7, 32, 2.6); if (b.hurt >= need) this.collapse(b, dir); else { this.burn.push({ b, p: p.clone(), t: 0 }); if (this.burn.length > 12) this.burn.shift(); } return true;
+  }
   crush(x, z, r, y0 = 0, dir) { for (let i = Math.floor((x - r) / 60); i <= Math.floor((x + r) / 60); i++)for (let j = Math.floor((z - r) / 60); j <= Math.floor((z + r) / 60); j++)for (const b of this.grid.get(i * 4096 + j) || []) if (b.alive && !b.fall && b.h > y0 && Math.hypot(Math.max(Math.abs((x - b.x) * b.c - (z - b.z) * b.s) - b.hx, 0), Math.max(Math.abs((x - b.x) * b.s + (z - b.z) * b.c) - b.hz, 0)) < r) this.collapse(b, dir); }
   update(dt, cam) {
     this.uT.value += dt; this.lt = (this.lt || 0) - dt; const F = this.falling;
     for (let i = F.length - 1; i >= 0; i--) { const b = F[i]; b.fall += dt; b.vy -= 13 * dt * Math.min(1, b.fall); b.y += b.vy * dt; const k = Math.min(1, b.fall / 5); b.tilt = b.dx * .22 * k * k; b.tz = b.dz * .22 * k * k; b.jx = Math.sin(b.fall * 40) * .4; b.dust -= dt; const w = Math.max(b.hx, b.hz); if (b.dust <= 0) { b.dust = .16; this.fx.dust(_p2.set(b.x + rnd(-w, w), 8, b.z + rnd(-w, w)), w * 1.25, 2); } if (b.y < -b.h * .96) { b.alive = false; F.splice(i, 1); for (let j = 0; j < 14; j++) { const s = w * rnd(.08, .3), id = this.rubN = this.rubN + 1 >= 1500 ? 900 : this.rubN + 1; this.e.set(rnd(6), rnd(6), rnd(6)); this.rub.setMatrixAt(id, this.m.compose(_p.set(b.x + rnd(-b.hx, b.hx), s * .2, b.z + rnd(-b.hz, b.hz)), this.q.setFromEuler(this.e), _s.setScalar(s))); this.rub.count = Math.max(this.rub.count, id + 1); } this.rub.instanceMatrix.needsUpdate = true; if (this.fires.length < 22) this.fires.push(V(b.x, 6, b.z)); } }
+    this.burn = this.burn.filter(q => q.b.alive && !q.b.fall); for (const q of this.burn) if ((q.t -= dt) <= 0) { q.t = .2; if (q.p.distanceTo(cam) < 1200) this.fx.smoke(q.p, 15, 1, { c: .1, life: 5, vel: .2, gy: 8, a: .7, heat: 1 }); }
     if (F.length || this.lt <= 0) { this.lt = .4; this.lod(cam); }
     this.ft -= dt; if (this.ft <= 0) { this.ft = .16; const f = this.fires[Math.random() * this.fires.length | 0]; if (f.distanceTo(cam) < 1500) { this.fx.smoke(f, 26, 1, { c: .13, life: 9, vel: .2, gy: 5, a: .55, heat: .9 }); this.fx.add(1, _p2.copy(f).add(_n.set(rnd(-8, 8), 4, rnd(-8, 8))), _s.set(0, 9, 0), { life: 1.3, size: 8, grow: 15, heat: 1.6, a: .9 }); } }
   }
