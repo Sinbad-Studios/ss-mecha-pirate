@@ -4,7 +4,7 @@
 <script src="https://play.sinbadstudios.com/playtest/shim.js" data-game="mecha-pirate"></script>
 <script src="https://play.sinbadstudios.com/brand/splash.js"></script>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>Mecha Pirate</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -16,7 +16,7 @@
   <div id="boss"><div class="nm">Gravemaw</div><div class="segs"><i id="b2"></i><i id="b1"></i><i id="b0"></i></div><div id="ward"></div><div id="wardt"></div></div>
   <div id="warn"></div>
   <div id="god">God mode <kbd>G</kbd></div>
-  <div id="hpw" class="gauge l"><div class="row"><b id="hpn">100</b><span>Armour</span></div><div id="hp" class="bar"></div><div id="enw"><div id="en" class="bar thin"></div><span>NOS</span></div></div>
+  <div id="hpw" class="gauge l"><div class="row"><b id="hpn">100</b><span>Armour</span></div><div id="hp" class="bar"></div><div id="enw"><div id="en" class="bar thin"></div><span>BOOST</span></div></div>
   <div class="gauge r"><div class="row"><span id="lk">MISSILES</span><b id="mst">8 / 8</b></div><div id="ms" class="bar pips"></div><div class="row sm"><span id="alt"></span><span id="spd"></span></div></div>
   <div id="abil">
     <div id="ab-broadside" class="ab"><kbd>1</kbd><kbd class="p">&#9650;</kbd><span>Broadside</span><em id="abt-broadside"></em></div>
@@ -31,11 +31,13 @@
 <div id="lb"></div>
 
 <section id="load" class="scr"><h1>Mecha Pirate</h1><div id="loadbar"></div><p id="loadtxt">Raising anchor</p></section>
-<section id="title" class="scr"><h1>Mecha<br>Pirate</h1><button id="go">Start the hunt</button><button class="ghost godb" type="button" aria-pressed="false">God mode: off</button>
-  <dl><div><dt>W A S D</dt><dd>Fly</dd></div><div><dt>Space</dt><dd>Nitrous</dd></div><div><dt>Shift / C</dt><dd>Up / down</dd></div><div><dt>Q / E</dt><dd>Roll left / right</dd></div><div><dt>Left click</dt><dd>Cannon, cut</dd></div><div><dt>Right click</dt><dd>Hold to lock missiles</dd></div><div><dt>R</dt><dd>Grapple</dd></div><div><dt>F</dt><dd>Slash</dd></div><div><dt>Tab</dt><dd>Track target</dd></div><div><dt>1</dt><dd>Broadside</dd></div><div><dt>2</dt><dd>Chain Bind</dd></div><div><dt>3</dt><dd>Mirror Tide</dd></div><div><dt>4</dt><dd>Black Flag</dd></div></dl></section>
+<section id="title" class="scr"><h1>Mecha<br>Pirate</h1><button id="go">Start the hunt</button><button id="full" class="ghost" type="button" hidden>Full screen</button><button class="ghost godb" type="button" aria-pressed="false">God mode: off</button>
+  <dl><div><dt>W A S D</dt><dd>Fly</dd></div><div><dt>Space</dt><dd>Boost</dd></div><div><dt>Shift / C</dt><dd>Up / down</dd></div><div><dt>Q / E</dt><dd>Roll left / right</dd></div><div><dt>Left click</dt><dd>Cannon, cut</dd></div><div><dt>Right click</dt><dd>Hold to lock missiles</dd></div><div><dt>R</dt><dd>Grapple</dd></div><div><dt>F</dt><dd>Slash</dd></div><div><dt>Tab</dt><dd>Track target</dd></div><div><dt>1</dt><dd>Broadside</dd></div><div><dt>2</dt><dd>Chain Bind</dd></div><div><dt>3</dt><dd>Mirror Tide</dd></div><div><dt>4</dt><dd>Black Flag</dd></div></dl></section>
 <section id="dead" class="scr mid"><h2>Sunk</h2><p>The titan walks on.</p><button id="retry">Fight this round again</button></section>
 <section id="win" class="scr mid"><h2>Bounty claimed</h2><div id="stat"></div><button id="again">Back to title</button></section>
 <section id="pause" class="scr mid"><h2>Paused</h2><label>Volume<input id="vol" type="range" min="0" max="1" step=".05"></label><label>Aim speed<input id="sens" type="range" min=".3" max="2.5" step=".05"></label><button id="resume">Resume</button><button class="ghost godb" type="button" aria-pressed="false">God mode: off</button><button id="quit" class="ghost">Quit to title</button></section>
+<section id="lost" class="scr mid"><h2>Out of memory</h2><p>This device ran out of graphics memory. Close other tabs and reload, or play on a computer.</p><button onclick="location.reload()">Reload</button></section>
+<div id="turn"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 19h2"/></svg><p>Turn your phone sideways</p></div>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

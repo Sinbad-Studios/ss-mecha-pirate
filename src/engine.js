@@ -1,4 +1,5 @@
 // Renderer, sky, fog, sun and the HDR post pipeline.
+import { LITE, MAX_SCALE, texUrl } from './device.js';
 import * as T from '../lib/three.js';
 
 export const SKY_SUN = new T.Vector3(Math.cos(.658), Math.tan(.037), Math.sin(.658)).normalize(); // where the HDRI sun sits
@@ -39,9 +40,9 @@ export class Engine {
     this.scene = new T.Scene(); this.scene.fog = new T.FogExp2(0x887788, .0005);
     this.fxScene = new T.Scene();
     this.camera = new T.PerspectiveCamera(60, 1, 1, 9000);
-    this.scale = Math.min(devicePixelRatio || 1, 1.5); this.time = 0;
+    this.scale = MAX_SCALE; this.time = 0;
     const s = this.sun = new T.DirectionalLight(new T.Color(1, .50, .22), 6.4);
-    s.castShadow = true; s.shadow.mapSize.set(4096, 4096); s.shadow.bias = -.0004; s.shadow.normalBias = .9; s.shadow.radius = 2.2;
+    s.castShadow = true; s.shadow.mapSize.setScalar(LITE ? 1536 : 4096); s.shadow.bias = -.0004; s.shadow.normalBias = .9; s.shadow.radius = 2.2;
     const c = s.shadow.camera; c.left = c.bottom = -1000; c.right = c.top = 1000; c.near = 100; c.far = 4200; c.updateProjectionMatrix();
     this.scene.add(s, s.target);
     this.scene.add(this.hemi = new T.HemisphereLight(0x7f92cc, 0x4a3626, .22));
@@ -51,7 +52,7 @@ export class Engine {
     addEventListener('resize', () => this.resize()); this.resize();
   }
   async loadSky(tl, hdr) {
-    const [tex, env] = await Promise.all([tl.loadAsync('assets/tex/sky.webp'), hdr.loadAsync('assets/sky_1k.hdr')]);
+    const [tex, env] = await Promise.all([tl.loadAsync(texUrl('sky')), hdr.loadAsync('assets/sky_1k.hdr')]);
     env.mapping = T.EquirectangularReflectionMapping;
     const pm = new T.PMREMGenerator(this.renderer); this.scene.environment = pm.fromEquirectangular(env).texture; env.dispose(); pm.dispose();
     this.scene.environmentIntensity = .62;
@@ -69,7 +70,7 @@ export class Engine {
   }
   initPost() {
     const hf = { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false };
-    this.rt = new T.WebGLRenderTarget(4, 4, { ...hf, depthBuffer: true, samples: 4 });
+    this.rt = new T.WebGLRenderTarget(4, 4, { ...hf, depthBuffer: true, samples: LITE ? 2 : 4 });
     this.rt.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType);
     this.fxrt = new T.WebGLRenderTarget(4, 4, hf); this.comp = new T.WebGLRenderTarget(4, 4, hf);
     this.ray = new T.WebGLRenderTarget(4, 4, hf); this.ray2 = new T.WebGLRenderTarget(4, 4, hf);
@@ -91,7 +92,7 @@ export class Engine {
       float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
       vec3 aces(vec3 v){v=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*v;vec3 a=v*(v+.0245786)-.000090537,b=v*(.983729*v+.4329510)+.238081;return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*(a/b),0.,1.);}
       void main(){vec2 q=vUv-.5;float r2=dot(q,q);vec3 c=vec3(0.);
-        float ca=.0016+spd*.004+bst*.008+dmg*.006; /* nitrous: zoom streaks, sharp around the reticle and the mech */ float bl_=spd*.05*smoothstep(.02,.3,r2)+bst*.24*smoothstep(.13,.62,length((q-vec2(-.05,-.06))*vec2(1.,1.12)));
+        float ca=.0016+spd*.004+bst*.008+dmg*.006; /* boost: zoom streaks, sharp around the reticle and the mech */ float bl_=spd*.05*smoothstep(.02,.3,r2)+bst*.24*smoothstep(.13,.62,length((q-vec2(-.05,-.06))*vec2(1.,1.12)));
         if(bl_>.0005){float j=h(vUv+time);for(int i=0;i<16;i++){float f=1.-bl_*(float(i)+j)/16.;c+=vec3(texture2D(t,q*f*(1.+ca*r2*4.)+.5).r,texture2D(t,q*f+.5).g,texture2D(t,q*f*(1.-ca*r2*4.)+.5).b);}c/=16.;}
         else c=vec3(texture2D(t,q*(1.+ca*r2*3.)+.5).r,texture2D(t,vUv).g,texture2D(t,q*(1.-ca*r2*3.)+.5).b);
         c+=texture2D(bl,vUv).rgb*.17; c+=texture2D(ry,vUv).rgb*vec3(1.,.44,.15)*ray*.34;
@@ -113,18 +114,18 @@ export class Engine {
   /** Drop or raise internal resolution to hold frame rate. */
   adapt(ms) {
     this._acc = (this._acc || 0) + ms; this._n = (this._n || 0) + 1; if (this._n < 90) return;
-    const avg = this._acc / this._n; this._acc = this._n = 0; const max = Math.min(devicePixelRatio || 1, 1.5);
-    let s = this.scale; if (avg > 21) s *= .86; else if (avg < 14 && s < max && !this._dropped) s *= 1.1;
-    s = Math.max(.55, Math.min(max, s)); if (avg > 21) this._dropped = true;
+    const avg = this._acc / this._n; this._acc = this._n = 0; const max = MAX_SCALE, slow = LITE ? 30 : 21; /* phones aim for a steady 30+ */
+    let s = this.scale; if (avg > slow) s *= .86; else if (avg < 14 && s < max && !this._dropped) s *= 1.1;
+    s = Math.max(.55, Math.min(max, s)); if (avg > slow) this._dropped = true;
     if (Math.abs(s - this.scale) > .02) { this.scale = s; this.resize(); }
     if (avg > 26 && s <= .7 && this.sun.shadow.mapSize.x > 2048) { this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
   }
   blit(m, rt) { this.quad.material = m; this.renderer.setRenderTarget(rt); this.quad.render(this.renderer); }
   render(dt, focus) {
     const r = this.renderer, cam = this.camera; this.time += dt; r.info.reset();
-    const t = this.sun.target.position, k = 2000 / 4096 * 8; t.set(Math.round(focus.x / k) * k, 260, Math.round(focus.z / k) * k); this.sun.position.copy(t).addScaledVector(SUN, 2100);
-    r.setRenderTarget(this.rt); r.setClearColor(0, 1); r.clear(); r.render(this.scene, cam);
-    r.setRenderTarget(this.fxrt); r.setClearColor(0, 0); r.clear(); r.shadowMap.autoUpdate = false; r.render(this.fxScene, cam); r.shadowMap.autoUpdate = true;
+    const t = this.sun.target.position, k = 2000 / this.sun.shadow.mapSize.x * 8; t.set(Math.round(focus.x / k) * k, 260, Math.round(focus.z / k) * k); this.sun.position.copy(t).addScaledVector(SUN, 2100);
+    if (LITE) { r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = (this.odd = !this.odd); } r.setRenderTarget(this.rt); r.setClearColor(0, 1); r.clear(); r.render(this.scene, cam);
+    r.setRenderTarget(this.fxrt); r.setClearColor(0, 0); r.clear(); r.shadowMap.autoUpdate = false; r.render(this.fxScene, cam); r.shadowMap.autoUpdate = !LITE;
     this.blit(this.mComp, this.comp);
     let src = this.comp; const D = this.mDown.uniforms;
     this.mips.forEach((m, i) => { D.t.value = src.texture; D.px.value.set(1 / src.width, 1 / src.height); D.first.value = i ? 0 : 1; this.blit(this.mDown, m.d); src = m.d; });

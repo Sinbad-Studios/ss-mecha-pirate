@@ -1,4 +1,5 @@
 // The island city, built from a plan in layout.js: scanned-material ground, ocean, instanced towers with two detail levels, collapse simulation.
+import { LITE } from './device.js';
 import * as T from '../lib/three.js';
 import { SUN } from './sun.js';
 import { V, clamp, rnd } from './util.js';
@@ -63,13 +64,14 @@ export class City {
     // filler block geometry: body, parapet, rooftop plant
     const bx = (x0, x1, y0, y1, z0, z1, c, col, ao) => setCls(new T.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).toNonIndexed(), c, col, ao);
     const W = [.42, .38, .34], G = [.3, .3, .3]; flr.hi = flr.lo = T.mergeGeometries([bx(-.5, .5, 0, 1, -.5, .5, 3, W), bx(-.52, .52, .985, 1.025, -.52, -.47, 0, W), bx(-.52, .52, .985, 1.025, .47, .52, 0, W), bx(-.52, -.47, .985, 1.025, -.52, .52, 0, W), bx(.47, .52, .985, 1.025, -.52, .52, 0, W), bx(-.3, -.02, 1, 1.12, -.28, .05, 0, G), bx(.12, .3, 1, 1.07, .1, .34, 2, G), bx(.1, .2, 1, 1.05, -.3, -.12, 2, G)]);
+    if (LITE) { flr.lo = flr.hi = T.mergeGeometries([bx(-.5, .5, 0, 1, -.5, .5, 3, W), bx(-.3, -.02, 1, 1.12, -.28, .05, 0, G)]); flr.sh = bx(-.5, .5, 0, 1, -.5, .5, 3, W); }
     const near = buildingMaterial(tex, null, this.uT); this.mats = [near]; this.m = new T.Matrix4(); this.q = new T.Quaternion(); this.e = new T.Euler();
     const shadowMat = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     for (const t of [...this.types, flr]) {
       const n = t.items.length; if (!n) { t.dead = true; continue; } const mk = (g, m) => { const k = new T.InstancedMesh(g.clone(), m, n); k.geometry.setAttribute('aSeed', new T.InstancedBufferAttribute(new Float32Array(n * 4), 4)); k.frustumCulled = false; S.add(k); return k; };
       const fm = t.fill ? near : buildingMaterial(tex, { c: tex['b_' + t.key + '_c'], n: tex['b_' + t.key + '_n'] }, this.uT); if (!t.fill) this.mats.push(fm);
       t.mLo = mk(t.lo, fm); t.mLo.receiveShadow = true; if (!t.fill) { t.mHi = mk(t.hi, near); t.mHi.receiveShadow = true; }
-      t.mS = mk(t.lo, shadowMat); t.mS.castShadow = true; t.items.forEach((b, i) => { b.i = i; });
+      t.mS = mk(t.sh || t.lo, shadowMat); t.mS.castShadow = true; t.items.forEach((b, i) => { b.i = i; });
     }
     this.all = [...this.types, flr].filter(t => !t.dead); this.lod(V(9e9, 0, 0), true);
     this.ground(tex); this.ocean(tex); this.street(R); this.trees(R);
@@ -80,7 +82,7 @@ export class City {
   lod(cam, force) {
     for (const t of this.all) {
       let hi = 0, lo = 0, sh = 0, sr = Math.hypot(t.w || 30, t.d || 30) / 2; for (const b of t.items) {
-        if (!b.alive) continue; const d = Math.hypot(b.x - cam.x, b.z - cam.z), nr = t.mHi && d < (b.near ? 330 : 300); b.near = nr; const m = this.mat(b), k = nr ? t.mHi : t.mLo, i = nr ? hi++ : lo++;
+        if (!b.alive) continue; const d = Math.hypot(b.x - cam.x, b.z - cam.z), nr = t.mHi && d < (LITE ? 0 : b.near ? 330 : 300); b.near = nr; const m = this.mat(b), k = nr ? t.mHi : t.mLo, i = nr ? hi++ : lo++;
         k.setMatrixAt(i, m); k.geometry.attributes.aSeed.setXYZW(i, ...b.seed); if (this.casts(b, sr)) t.mS.setMatrixAt(sh++, m);
       }
       for (const [k, n] of [[t.mHi, hi], [t.mLo, lo], [t.mS, sh]]) if (k) { k.count = n; k.visible = n > 0; k.instanceMatrix.needsUpdate = true; k.geometry.attributes.aSeed.needsUpdate = true; }
@@ -167,12 +169,12 @@ export class City {
     const pl = this.plan, at = [], ok = (x, z) => Math.hypot(x, z) > CRATER + 50; for (const B of pl.blocks) if (B.park) { const X = B.poly.map(p => p.x), Z = B.poly.map(p => p.z), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z); for (let i = (x1 - x0) * (z1 - z0) / 170; i > 0; i--) { const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0); if (inside(B.poly, x, z) && roadDist(pl.roads, x, z) > 6 && ok(x, z)) at.push(x, z); } }
     for (const r of pl.roads) if (r.med) { const l = Math.hypot(r.bx - r.ax, r.bz - r.az); for (let t = 20; t < l - 20; t += 17) { const x = r.ax + (r.bx - r.ax) * t / l, z = r.az + (r.bz - r.az) * t / l; if (ok(x, z) && roadDist(pl.roads, x, z, r.chain) > 9) at.push(x, z); } }
     for (let i = 0; i < 2100; i++) { const a = R() * 6.283, c0 = pl.cityR(a) + 18, c1 = pl.coast(a) - 30, r = c0 + R() * (c1 - c0); if (c1 > c0) { const x = Math.cos(a) * r, z = Math.sin(a) * r; if (roadDist(pl.roads, x, z) > 5) at.push(x, z); } }
-    const blob = (r, x, y, z) => { const q = new T.IcosahedronGeometry(r, 0); q.setAttribute('normal', new T.BufferAttribute(q.attributes.position.array.map(v => v / r), 3)); return q.translate(x, y, z); }, g = T.mergeGeometries([setCls(new T.CylinderGeometry(.25, .4, 4, 5).translate(0, 2, 0).toNonIndexed(), 0, [.16, .10, .06]), setCls(blob(3.1, 0, 6.4, 0), 0, [.10, .13, .045]), setCls(blob(2.3, 1.7, 5.3, .8), 0, [.075, .105, .035]), setCls(blob(2.1, -1.5, 5.5, -1.0), 0, [.12, .14, .05])]), n = at.length / 2;
-    const k = new T.InstancedMesh(g, new T.MeshStandardMaterial({ vertexColors: true, roughness: .95 }), n); for (let i = 0; i < n; i++) { const s = .8 + R() * .7; this.e.set(0, R() * 6.28, 0); k.setMatrixAt(i, this.m.compose(_p.set(at[i * 2], 0, at[i * 2 + 1]), this.q.setFromEuler(this.e), _s.set(s, s * (.9 + R() * .4), s))); } k.castShadow = k.receiveShadow = true; k.frustumCulled = false; this.eng.scene.add(k);
+    const blob = (r, x, y, z) => { const q = new T.IcosahedronGeometry(r, 0); q.setAttribute('normal', new T.BufferAttribute(q.attributes.position.array.map(v => v / r), 3)); return q.translate(x, y, z); }, g = T.mergeGeometries([setCls(new T.CylinderGeometry(.25, .4, 4, LITE ? 3 : 5, 1, LITE).translate(0, 2, 0).toNonIndexed(), 0, [.16, .10, .06]), setCls(blob(3.1, 0, 6.4, 0), 0, [.10, .13, .045]), ...(LITE ? [] : [setCls(blob(2.3, 1.7, 5.3, .8), 0, [.075, .105, .035]), setCls(blob(2.1, -1.5, 5.5, -1.0), 0, [.12, .14, .05])])]), n = at.length / 2;
+    const k = new T.InstancedMesh(g, new T.MeshStandardMaterial({ vertexColors: true, roughness: .95 }), n); for (let i = 0; i < n; i++) { const s = .8 + R() * .7; this.e.set(0, R() * 6.28, 0); k.setMatrixAt(i, this.m.compose(_p.set(at[i * 2], 0, at[i * 2 + 1]), this.q.setFromEuler(this.e), _s.set(s, s * (.9 + R() * .4), s))); } k.castShadow = !LITE; k.receiveShadow = true; k.frustumCulled = false; this.eng.scene.add(k);
   }
   street(R) {
     // cars, streetlights and crater rubble: small, countless, scale-giving
-    const cb = (w, h, l, y, z, cls, col) => setCls(new T.BoxGeometry(w, h, l).translate(0, y, z).toNonIndexed(), cls, col); const n = 4200, S = this.eng.scene;
+    const cb = (w, h, l, y, z, cls, col) => setCls(new T.BoxGeometry(w, h, l).translate(0, y, z).toNonIndexed(), cls, col); const n = LITE ? 2200 : 4200, S = this.eng.scene;
     const cg = T.mergeGeometries([cb(1.85, .7, 4.5, .68, 0, 0, [1, 1, 1]), cb(1.6, .6, 2.4, 1.3, -.2, 1, [.05, .05, .05]), cb(1.9, .3, 4.0, .35, 0, 1, [.02, .02, .02])]);
     const cars = new T.InstancedMesh(cg, new T.MeshStandardMaterial({ vertexColors: true, roughness: .28, metalness: .5 }), n), lamps = [], C = new T.Color(); const pal = [0x101214, 0xd8d8d4, 0x7c8084, 0x30343a, 0x5a1414, 0x14284a, 0xb8a888];
     const RD = this.plan.roads, len = []; let tot = 0; for (const r of RD) len.push(tot += Math.hypot(r.bx - r.ax, r.bz - r.az) * r.hw); const pickRoad = () => { const v = R() * tot; let a = 0, b = len.length - 1; while (a < b) { const m = a + b >> 1; len[m] < v ? a = m + 1 : b = m; } return RD[a]; };
@@ -181,8 +183,8 @@ export class City {
     for (const r of RD) { const l = Math.hypot(r.bx - r.ax, r.bz - r.az), ux = (r.bx - r.ax) / l, uz = (r.bz - r.az) / l; let k = 0; for (let t = Math.min(18, l / 2); t < l; t += 38) for (const s of r.hw > 11 ? [1, -1] : [k++ % 2 ? 1 : -1]) { const o = (r.hw + 1.2) * s, x = r.ax + ux * t - uz * o, z = r.az + uz * t + ux * o; if (Math.hypot(x, z) > CRATER + 40 && roadDist(RD, x, z, r.chain) > 1 && R() > .1) lamps.push(x, 9, z); } }
     for (const a of this.piers) for (const d of [14, 44]) { const c = this.plan.coast(a) + d; lamps.push(Math.cos(a) * c, 9, Math.sin(a) * c); }
     const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.Float32BufferAttribute(lamps, 3)); const pts = new T.Points(pg, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: `varying float k;void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(2600./-p.z,1.5,70.);k=clamp(1.-(-p.z)/2600.,0.,1.)*min(1.,2600./-p.z/1.5);}`, fragmentShader: `varying float k;void main(){float r=length(gl_PointCoord-.5)*2.;float g=pow(max(1.-r,0.),3.);gl_FragColor=vec4(vec3(1.,.55,.22)*g*k*(1.+smoothstep(.75,1.,1.-r)*8.),1.);}` })); pts.frustumCulled = false; S.add(pts);
-    const pole = new T.InstancedMesh(new T.CylinderGeometry(.09, .14, 9, 5).translate(0, 4.5, 0), new T.MeshStandardMaterial({ color: 0x33363a, metalness: .8, roughness: .5 }), lamps.length / 3); for (let i = 0; i < lamps.length / 3; i++)pole.setMatrixAt(i, this.m.makeTranslation(lamps[i * 3], 0, lamps[i * 3 + 2])); pole.frustumCulled = false; S.add(pole);
-    const rg = this.fx.rocks.geometry, rm = this.fx.rocks.material, rk = this.rub = new T.InstancedMesh(rg, rm, 1500); this.rubN = 900; for (let i = 0; i < 900; i++) { const a = R() * 6.283, d = 60 + Math.sqrt(R()) * 270 * CK, s = .8 + R() ** 4 * 13; this.e.set(R() * 6, R() * 6, R() * 6); rk.setMatrixAt(i, this.m.compose(_p.set(Math.cos(a) * d, s * .1, Math.sin(a) * d), this.q.setFromEuler(this.e), _s.set(s, s * .8, s))); } rk.count = 900; rk.castShadow = rk.receiveShadow = true; rk.frustumCulled = false; S.add(rk);
+    const pole = new T.InstancedMesh(new T.CylinderGeometry(.09, .14, 9, LITE ? 3 : 5, 1, LITE).translate(0, 4.5, 0), new T.MeshStandardMaterial({ color: 0x33363a, metalness: .8, roughness: .5 }), lamps.length / 3); for (let i = 0; i < lamps.length / 3; i++)pole.setMatrixAt(i, this.m.makeTranslation(lamps[i * 3], 0, lamps[i * 3 + 2])); pole.frustumCulled = false; S.add(pole);
+    const rg = LITE ? new T.IcosahedronGeometry(1, 0) : this.fx.rocks.geometry, rm = this.fx.rocks.material, rk = this.rub = new T.InstancedMesh(rg, rm, 1500); this.rubN = 900; for (let i = 0; i < 900; i++) { const a = R() * 6.283, d = 60 + Math.sqrt(R()) * 270 * CK, s = .8 + R() ** 4 * 13; this.e.set(R() * 6, R() * 6, R() * 6); rk.setMatrixAt(i, this.m.compose(_p.set(Math.cos(a) * d, s * .1, Math.sin(a) * d), this.q.setFromEuler(this.e), _s.set(s, s * .8, s))); } rk.count = 900; rk.castShadow = rk.receiveShadow = true; rk.frustumCulled = false; S.add(rk);
     this.fires = Array.from({ length: 12 }, () => { const a = R() * 6.283, d = (130 + R() * 260) * CK; return V(Math.cos(a) * d, 4, Math.sin(a) * d); }); this.ft = 0;
   }
   near(x, z) { return this.grid.get(Math.floor(x / 60) * 4096 + Math.floor(z / 60)) || []; }

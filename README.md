@@ -17,5 +17,10 @@ Every page load builds a new city. Add `?seed=123` to get the same one each time
 - `tools/check-layout.mjs` checks many seeds for overlaps and buildings on roads or in water: `node tools/check-layout.mjs 300`.
 - `CREDITS.md` asset sources and licences. `docs/design.md` the design.
 
+## Phones
+`src/device.js` detects touch devices: they get on-screen controls (`src/touch.js`) and a lighter renderer with the small textures in `assets/tex/m/`.
+After changing a texture that has a small copy, remake it: `cwebp -q 80 -resize W H assets/tex/X.webp -o assets/tex/m/X.webp`.
+Test on a computer with `?touch` (add `&full` for full graphics) or `?lite`.
+
 ## Hosting
 The playtest shim and splash scripts in `<head>` must stay. Progress is reported with `window.Playtest?.progress(round, label)`.
