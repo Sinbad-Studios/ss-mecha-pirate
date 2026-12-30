@@ -1,7 +1,7 @@
 // The island city, built from a plan in layout.js: scanned-material ground, ocean, instanced towers with two detail levels, collapse simulation.
 import { LITE } from './device.js';
 import * as T from '../lib/three.js';
-import { SUN } from './sun.js';
+import { SUN } from './engine.js';
 import { V, clamp, rnd } from './util.js';
 import { makeLayout, roadDist, inside, PLAN } from './layout.js';
 const CRATER = PLAN.crater, CK = CRATER / 235, IDN = 1408, IDW = PLAN.cityR * 2 + 740; // road lookup texture: size in texels, width in metres
@@ -34,7 +34,7 @@ function buildingMaterial(tex, far, near) {
         vec2 pane=floor(f/vec2(1.55,3.4));float hp=h21(pane+vSeed.xy*91.);
         float fade=1.-smoothstep(.4,1.4,max(fwidth(f.x)/1.55,fwidth(f.y)/3.4));
         vec2 pf=fract(f/vec2(1.55,3.4));float mul=max(1.-smoothstep(.03,.07,min(pf.x,1.-pf.x)),1.-smoothstep(.015,.05,min(pf.y,1.-pf.y)))*fade;
-        float flo=h21(vec2(pane.y,vSeed.x*31.));float occ=vSeed.z*.16+step(.86,flo)*.35*vSeed.z;float lit=step(1.-occ,h21(floor(f/vec2(3.1,3.4))+vSeed.yx*57.))*(1.-mul)*mix(.35,1.,smoothstep(.15,.95,pf.y))*(.75+.5*h21(pane*1.7+3.));lit=mix(occ*.6,lit,fade);
+        float flo=h21(vec2(pane.y,vSeed.x*31.));float occ=vSeed.z*(.16+.20*fogColor.y)+step(.86,flo)*.35*vSeed.z;float lit=step(1.-occ,h21(floor(f/vec2(3.1,3.4))+vSeed.yx*57.))*(1.-mul)*mix(.35,1.,smoothstep(.15,.95,pf.y))*(.75+.5*h21(pane*1.7+3.));lit=mix(occ*.6,lit,fade);
         if(glass>.01&&!roof){diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.30,.36,.42),vec3(.42,.38,.34),vSeed.x),glass)*(1.-mul*.72*step(gCls,1.4));met=mix(met,.88,glass);gRgh=mix(gRgh,.07+.1*hp*fade,glass);
           vec3 lc=mix(vec3(1.,.50,.18),vec3(.75,.85,1.),step(.82,hp));gEmit=lc*lit*glass*(.25+1.0*hp*hp);}
         gInfo=vec4(hp,fade,glass,met);`)
@@ -42,7 +42,7 @@ function buildingMaterial(tex, far, near) {
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=met;')
       .replace('#include <normal_fragment_maps>', `${far ? 'vec3 mn=vec3(nt.xy*2.-1.,0.);mn.z=sqrt(max(0.,1.-dot(mn.xy,mn.xy)));normal=normalize(tbn*mn);' : ''}
         if(gInfo.z>.5)normal=normalize(normal+(vec3(h21(vec2(gInfo.x,.3)),h21(vec2(gInfo.x,.7)),h21(vec2(.2,gInfo.x)))-.5)*.035*gInfo.y);`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=gEmit;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=gEmit*(1.+.8*fogColor.y);')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=gAO;reflectedLight.indirectSpecular*=mix(gAO,1.,.35);');
   };
   m.customProgramCacheKey = () => far ? 'bfar' : 'bnear'; return m;

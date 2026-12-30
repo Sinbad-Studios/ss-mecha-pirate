@@ -1,6 +1,7 @@
 // GPU-drawn, CPU-simulated particles rendered half-res with soft depth; plus debris, beams, rings.
 import * as T from '../lib/three.js';
-import { FOG, SKY_SUN } from './engine.js';
+import { FOG } from './engine.js';
+import { uDay } from './dusk.js';
 import { V, rnd, clamp } from './util.js';
 const MAX = 2600, U = v => ({ value: v });
 export const KIND = { smoke: 0, boom: 1, glow: 2, spark: 3 };
@@ -13,18 +14,20 @@ export class FX {
     this.aP = A('iP', 4); this.aC = A('iC', 4); this.aM = A('iM', 4); this.aV = A('iV', 3); this.geo = g;
     const m = new T.ShaderMaterial({
       transparent: true, depthTest: false, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor,
-      uniforms: { ...eng.depthU, tS: U(tex.smoke), tB: U(tex.boom) },
+      uniforms: { ...eng.depthU, uDay, tS: U(tex.smoke), tB: U(tex.boom) },
       vertexShader: `attribute vec4 iP,iC,iM;attribute vec3 iV;varying vec2 q;varying vec4 vC,vM;varying vec3 vV;varying float vS;
         void main(){vec4 mv=viewMatrix*vec4(iP.xyz,1.);vec2 p=position.xy;q=p;vC=iC;vM=iM;vS=iP.w;
         if(iM.y>2.5){vec3 v=(viewMatrix*vec4(iV,0.)).xyz;float l=length(v.xy);vec2 d=l>.001?v.xy/l:vec2(0,1);mv.xy+=d*p.y*(iP.w+l*.03)+vec2(-d.y,d.x)*p.x*iP.w;}
         else{float c=cos(iM.x),s=sin(iM.x);mv.xy+=mat2(c,s,-s,c)*p*iP.w;}
         vV=mv.xyz;gl_Position=projectionMatrix*mv;}`,
-      fragmentShader: `uniform sampler2D tDepth,tS,tB;uniform vec2 uRes,uNF;varying vec2 q;varying vec4 vC,vM;varying vec3 vV;varying float vS;${FOG}
+      fragmentShader: `uniform sampler2D tDepth,tS,tB;uniform vec2 uRes,uNF;varying vec2 q;varying vec4 vC,vM;varying vec3 vV;varying float vS;uniform vec2 uDay;
+#define DAY uDay
+${FOG}
         void main(){float z=texture2D(tDepth,gl_FragCoord.xy/uRes).r*2.-1.;float sz=2.*uNF.x*uNF.y/(uNF.y+uNF.x-z*(uNF.y-uNF.x));float pz=-vV.z;
         float soft=vM.y>1.5?clamp((sz-pz)/2.+.5,0.,1.):smoothstep(0.,1.,(sz-pz)/max(vS*.7,1.)+.12);soft*=smoothstep(1.,3.+vS*.45,pz);if(soft<=.002)discard;
         vec3 w=(vec4(vV,0.)*viewMatrix).xyz;float L=length(w);vec3 rd=w/L;float fg=airAmount(cameraPosition,rd,L);vec2 uv=q*.5+.5;
         if(vM.y<.5){float i=floor(vM.z);vec4 s=texture2D(tS,(vec2(mod(i,4.),3.-floor(i/4.))+clamp(uv,.01,.99))/4.);
-          float sun=pow(max(dot(rd,${`vec3(${SKY_SUN.toArray().map(x => x.toFixed(4))})`}),0.),6.);vec3 lit=vC.rgb*(s.rgb*s.rgb*vec3(1.05,.72,.55)+vec3(.05,.055,.075))+vec3(1.,.42,.14)*sun*(1.-s.a)*.55*vC.rgb;
+          float sun=pow(max(dot(rd,sunDir()),0.),6.);vec3 lit=vC.rgb*(s.rgb*s.rgb*mix(vec3(1.05,.72,.55),vec3(.22,.17,.24),DAY.y)+mix(vec3(.05,.055,.075),vec3(.028,.034,.062),DAY.y))+mix(vec3(1.,.42,.14),vec3(.42,.10,.05),DAY.y)*sun*(1.-s.a)*.55*vC.rgb;
           lit+=vec3(1.5,.42,.07)*vM.w*s.r; float a=s.a*vC.a*soft;gl_FragColor=vec4(mix(lit,airColor(rd),fg)*a,a);}
         else if(vM.y<1.5){float f=clamp(vM.z,0.,1.)*63.;float i=floor(f);vec2 e=clamp(uv,.01,.99);
           vec4 a=texture2D(tB,(vec2(mod(i,8.),7.-floor(i/8.))+e)/8.);i=min(i+1.,63.);vec4 b=texture2D(tB,(vec2(mod(i,8.),7.-floor(i/8.))+e)/8.);vec4 s=mix(a,b,fract(f));

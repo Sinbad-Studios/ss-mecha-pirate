@@ -1,5 +1,6 @@
 // On-screen controls for phones and tablets: left thumb flies, right thumb looks and fights.
 import { angDiff, clamp } from './util.js';
+import { GRAPPLE } from './main.js';
 const $ = id => document.getElementById(id), REACH = 52, LOOK = .0062;
 const ICON = {
   fire: '<path d="M12 2v6M12 16v6M2 12h6M16 12h6"/><circle cx="12" cy="12" r="5"/>',
@@ -8,11 +9,10 @@ const ICON = {
   missile: '<path d="M12 2c3 3 4 6 4 10v5H8v-5c0-4 1-7 4-10zM8 14l-3 4h3M16 14l3 4h-3M12 19v3"/>',
   grapple: '<path d="M12 2v5M9 7h6l1 4H8zM8 11l-4 4 3 7M16 11l4 4-3 7M12 11v8"/>',
   broadside: '<circle cx="7" cy="8" r="3"/><circle cx="17" cy="8" r="3"/><circle cx="12" cy="16" r="3"/>',
-  bind: '<rect x="2" y="9" width="10" height="6" rx="3"/><rect x="12" y="9" width="10" height="6" rx="3"/><path d="M9 12h6"/>',
   mirror: '<path d="M12 2l8 3v7c0 5-4 8-8 10-4-2-8-5-8-10V5z"/><path d="M8 13l7-7"/>',
   pause: '<path d="M8 5v14M16 5v14"/>',
 };
-const NAMES = { fire: 'Fire', nos: 'Boost', roll: 'Roll', missile: 'Missiles', grapple: 'Grapple', broadside: 'Broadside', bind: 'Chain Bind', mirror: 'Mirror Tide', pause: 'Pause' };
+const NAMES = { fire: 'Fire', nos: 'Boost', roll: 'Roll', missile: 'Missiles', grapple: 'Grapple', broadside: 'Broadside', mirror: 'Mirror Tide', pause: 'Pause' };
 const DRAG = new Set(['fire', 'missile', 'nos']); // these also aim when the thumb slides
 export class Touch {
   constructor(g) {
@@ -45,7 +45,7 @@ export class Touch {
     const g = this.g, p = g.pl, H = k => this.hits.has(k), D = k => this.held[k] > 0 || H(k), s = LOOK * g.inp.sens; this.quiet += dt;
     if (this.mx || this.my) { a.mx = this.mx; a.my = this.my; } a.lx += this.lx * s; a.ly += this.ly * s; this.lx = this.ly = 0;
     if (D('fire')) { a.fire = true; if (H('fire')) a.fireHit = true; if (g.titan && !p.attached && g.titan.dist(p.pos) < 24) a.slash = true; }
-    if (D('nos')) a.nos = true; if (H('nos')) a.nosHit = true; if (D('missile')) a.missile = true; if (H('grapple')) a.grapple = true; for (const k of ['broadside', 'bind', 'mirror']) if (H(k)) a[k] = true;
+    if (D('nos')) a.nos = true; if (H('nos')) a.nosHit = true; if (D('missile')) a.missile = true; if (H('grapple')) a.grapple = true; for (const k of ['broadside', 'mirror']) if (H(k)) a[k] = true;
     if (H('roll')) { if (Math.abs(a.mx) > .2) this.side = Math.sign(a.mx); else this.side = -(this.side || -1); a.dodge = this.side; } this.hits.clear();
   }
   /** Ease the view onto the target nearest the reticle whenever the look thumb is still. */
@@ -56,8 +56,8 @@ export class Touch {
   }
   set(k, c, v) { const id = k + c; if (this.cache[id] === v) return; this.cache[id] = v; const b = $('t-' + k); if (c === 't') b.children[1].textContent = v; else if (c[0] === '.') b.classList.toggle(c.slice(1), v); else b.style.setProperty(c, v); }
   draw() {
-    const g = this.g, p = g.pl, ab = g.ab; for (const k of ['broadside', 'bind', 'mirror']) { const c = ab.cd[k]; this.set(k, '--v', (c / ab.max(k)).toFixed(2)); this.set(k, 't', c > 0 ? String(Math.ceil(c)) : ''); this.set(k, '.off', c > 0); }
-    this.set('nos', '--v', (1 - p.nos / 100).toFixed(2)); this.set('nos', '.off', !!p.nosLock); this.set('missile', '--v', (1 - p.mis / 8).toFixed(2)); this.set('missile', 't', String(g.locks.length || Math.floor(p.mis))); this.set('missile', '.hot', g.locks.length > 0); this.set('grapple', '.hot', !!(g.gt || g.gh) && !p.attached); this.set('roll', '--v', (clamp(p.dcd / .85)).toFixed(2)); this.set('roll', '.hot', p.attached && p.zap > 0);
-    const cut = !!p.attached; if (this.cut !== cut) { this.cut = cut; $('t-fire').firstChild.innerHTML = ICON[cut ? 'cut' : 'fire']; $('t-fire').lastChild.textContent = cut ? 'Cut' : 'Fire'; }
+    const g = this.g, p = g.pl, ab = g.ab; for (const k of ['broadside', 'mirror']) { const c = ab.cd[k]; this.set(k, '--v', (c / ab.max(k)).toFixed(2)); this.set(k, 't', c > 0 ? String(Math.ceil(c)) : ''); this.set(k, '.off', c > 0); }
+    this.set('nos', '--v', (1 - p.nos / 100).toFixed(2)); this.set('nos', '.off', !!p.nosLock); this.set('missile', '--v', (1 - p.mis / 8).toFixed(2)); this.set('missile', 't', String(g.locks.length || Math.floor(p.mis))); this.set('missile', '.hot', g.locks.length > 0); this.set('grapple', '.hot', !!(g.gt || g.gh || g.gb) && !p.attached && !(p.gcd > 0)); this.set('grapple', '--v', (clamp((p.gcd || 0) / GRAPPLE.cool)).toFixed(2)); this.set('roll', '--v', (clamp(p.dcd / .85)).toFixed(2)); this.set('roll', '.hot', p.attached && p.zap > 0);
+    const cut = !!(p.attached || g.nearRed()); if (this.cut !== cut) { this.cut = cut; $('t-fire').firstChild.innerHTML = ICON[cut ? 'cut' : 'fire']; $('t-fire').lastChild.textContent = cut ? 'Cut' : 'Fire'; }
   }
 }

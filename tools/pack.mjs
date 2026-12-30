@@ -15,6 +15,8 @@ const jobs=[];const want=k=>only==='all'||only===k;
 const webp=(i,o,size,q=82,extra=x=>x)=>jobs.push(extra(sharp(i).resize(size,size,{fit:'fill'})).webp({quality:q,effort:4,smartSubsample:true}).toFile(`${A}/${o}.webp`).then(r=>console.log(o,(r.size/1e6).toFixed(2)+'MB')));
 if(want('titan')){await pack(await io.read(`${S}/tout/titan.glb`),`${A}/titan.glb`);
   webp(`${S}/tout/titan_d.jpg`,'tex/titan_d',4096,80);webp(`${S}/tout/titan_n.jpg`,'tex/titan_n',4096,82);webp(`${S}/tout/titan_r.jpg`,'tex/titan_r',1024,80);}
+if(want('kraken')){await pack(await io.read(`${S}/kout/kraken.glb`),`${A}/kraken.glb`);fs.copyFileSync(`${S}/kout/kraken.json`,`${A}/kraken.json`);
+  const T=`${S}/ceph/textures/defaultMat_`;for(const [k,o,q] of [['baseColor','d',84],['normal','n',86],['metallicRoughness','orm',84],['emissive','e',82]])webp(`${T}${k}.png`,`tex/kraken_${o}`,2048,q,x=>x.removeAlpha());}
 if(want('mech')){await pack(await io.read(`${S}/mout/mech.glb`),`${A}/mech.glb`);
   webp(`${S}/mout/mech_d.png`,'tex/mech_d',4096,84);webp(`${S}/mout/mech_n.png`,'tex/mech_n',4096,86);
   // R=ao, G=rough, B=metal, emissive mask separate

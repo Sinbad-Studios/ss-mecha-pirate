@@ -7,6 +7,8 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * Math.max(0, dt)));
 export const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 export const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
+/** Normal flying speed of the mech, metres a second. */
+export const CRUISE = 105;
 export const pick = a => a[Math.random() * a.length | 0];
 export const angDiff = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 export const dampV = (a, b, k, dt) => a.lerp(b, 1 - Math.exp(-k * dt));

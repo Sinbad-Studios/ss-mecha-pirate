@@ -4,13 +4,20 @@ import { K, V, clamp, lerp, damp, smooth, rnd, angDiff, segDist, rayCapsule, dam
 import { Beam } from './fx.js';
 import { addJaw } from './jaw.js';
 import { smash } from './impact.js';
+import { Sight } from './sight.js';
+import { hide, creases } from './hide.js';
 const Q = () => new T.Quaternion(), U = v => ({ value: v }), X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 const euler = (q, x, y, z) => q.setFromEuler(_e.set(x, y, z)); const _e = new T.Euler(0, 0, 0, 'YXZ');
 export const ROUNDS = [
   { nodes: ['shL', 'shR', 'belly'], atk: ['volley', 'slam', 'sweep'], cd: 2.6 },
   { nodes: ['faL', 'faR', 'back', 'thigh'], atk: ['volley', 'slam', 'sweep', 'beam'], cd: 1.9 },
-  { nodes: ['crown', 'shL', 'shR', 'chest', 'back'], atk: ['volley', 'slam', 'sweep', 'beam', 'beam'], cd: 1.2 },
+  { nodes: ['crown', 'shL', 'shR', 'chest'], atk: ['volley', 'slam', 'sweep', 'beam', 'beam'], cd: 1.2 },
 ];
+/** Line of sight ends this many metres off the skin (and lumps in the last 14 m do not count). */
+const SEE = 8, _s1 = new T.Vector3();
+/** One wardstone each time the ward goes up is armoured: only the sword breaks it. Never one the sword cannot get to. */
+const DEEP = ['belly', 'chest', 'crown'];
+export function armour(nodes) { const on = nodes.filter(n => n.alive && !DEEP.includes(n.at)), k = pick(on); for (const n of nodes) { n.steel = n === k; n.u.s.value = n.steel ? 1 : 0; } }
 const SITES = { shL: [V(100, 200, -18), V(0, 1, 0)], shR: [V(-100, 200, -18), V(0, 1, 0)], belly: [V(0, 175, 0), V(0, 0, 1)], faL: [V(140, 215, -14), V(.5, .5, -.7)], faR: [V(-140, 215, -14), V(-.5, .5, -.7)], back: [V(18, 225, 0), V(0, 0, -1)], thigh: [V(-66, 125, 0), V(-.35, 0, 1)], crown: [V(0, 250, 0), V(0, 1, .1)], chest: [V(0, 232, 0), V(0, 0, 1)], wChest: [V(0, 222, 0), V(0, 0, 1)], wL: [V(72, 262, 0), V(.2, .1, 1)], wR: [V(-72, 262, 0), V(-.2, .1, 1)], wBack: [V(-22, 262, 0), V(0, .1, -1)], mouth: [V(0, 296, 0), V(0, 0, 1)] };
 
 const BEAM = { side: .8, up: .8, down: 1.1 }; // radians
@@ -22,7 +29,7 @@ export class Titan {
     this.pos = this.root.position; this.yaw = 0; this.b = {}; this.time = 0;
     gltf.scene.traverse(o => { if (o.isBone) { this.b[o.name] = { o, name: o.name, P: o.getWorldPosition(V()), C: o.getWorldQuaternion(Q()), D: Q(), p: V(), parent: o.parent.isBone ? o.parent.name : null, pc: o.parent.getWorldQuaternion(Q()), lp: o.position.clone() }; } if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; if (o.name.startsWith('Body')) this.body = o; else this.spires = o; } });
     this.order = Object.values(this.b).sort((a, c) => this.depth(a) - this.depth(c));
-    this.materials(tex); this.analyse();
+    this.materials(tex); this.analyse(); this.skin();
     this.hand = {}; this.foot = {}; for (const s of ['L', 'R']) { const k = s === 'L' ? 1 : -1; this.hand[s] = { p: V(k * 170, 150, 50), t: V(k * 170, 150, 50), k: 2.2, el: 2.18, elT: 2.18, wp: V(), pw: V(), v: V() }; this.foot[s] = { home: this.b['foot' + s].P.clone(), w: V(), from: V(), to: V(), t: 1, yaw: 0, lift: 0 }; }
     this.beam = new Beam(game.eng.scene, [1, .30, .06], [1, .8, .5]); this.bd = V(0, 0, 1);
     this.crystals(); this.root.scale.setScalar(K); this.reset();
@@ -31,33 +38,11 @@ export class Titan {
   materials(tex) {
     for (const k of ['rock_d', 'rock_n', 'rock_h']) tex[k].wrapS = tex[k].wrapT = T.RepeatWrapping;
     // tileable crack map: R = distance to voronoi edge, G = cell value
-    const n = 512, G = 9, pt = Array.from({ length: G * G }, () => [Math.random(), Math.random(), Math.random()]), d = new Uint8Array(n * n * 4);
-    for (let y = 0; y < n; y++)for (let x = 0; x < n; x++) { const u = x / n * G, v = y / n * G, i = u | 0, j = v | 0; let a = 9, b = 9, id = 0; for (let q = -1; q < 2; q++)for (let w = -1; w < 2; w++) { const c = pt[((i + q + G) % G) * G + (j + w + G) % G], e = Math.hypot(i + q + c[0] - u, j + w + c[1] - v); if (e < a) { b = a; a = e; id = c[2]; } else if (e < b) b = e; } const o = (y * n + x) * 4; d[o] = clamp((b - a) * 1.6) * 255; d[o + 1] = id * 255; d[o + 3] = 255; }
-    const ck = new T.DataTexture(d, n, n); ck.wrapS = ck.wrapT = T.RepeatWrapping; ck.magFilter = T.LinearFilter; ck.minFilter = T.LinearMipmapLinearFilter; ck.generateMipmaps = true; ck.anisotropy = 4; ck.needsUpdate = true;
-    this.u = { tCk: U(ck), tRk: U(tex.rock_d), tRn: U(tex.rock_n), uT: U(0), uHeat: U(.35), uWard: U(1), uW: U(Array.from({ length: 6 }, () => new T.Vector4(0, 0, 0, 0))), uHit: U(new T.Vector4()), uSpire: U(0), uDead: U(0), uClose: U(0) };
-    const mk = spire => {
-      const m = new T.MeshStandardMaterial({ map: spire ? null : tex.titan_d, normalMap: spire ? null : tex.titan_n, roughnessMap: spire ? null : tex.titan_r, roughness: 1, metalness: 0, color: 0xffffff }); if (!spire) m.normalScale.set(1.5, 1.5);
-      m.onBeforeCompile = s => {
-        Object.assign(s.uniforms, this.u); s.vertexShader = 'varying vec3 vR,vRn;varying float vTip;' + '\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=position;vRn=normal;vTip=1.-uv.y;');
-        s.fragmentShader = `varying vec3 vR,vRn;varying float vTip;uniform sampler2D tCk,tRk,tRn;uniform float uT,uHeat,uWard,uSpire,uDead,uClose;uniform vec4 uW[6],uHit;
-          vec4 tri(sampler2D t,vec3 p,vec3 b){return texture2D(t,p.zy)*b.x+texture2D(t,p.xz)*b.y+texture2D(t,p.xy)*b.z;}vec3 gE;float gK;` + '\n' + s.fragmentShader
-          .replace('#include <map_fragment>', `vec3 bw=pow(abs(vRn),vec3(4.));bw/=bw.x+bw.y+bw.z;vec3 rk=tri(tRk,vR*.040,bw).rgb;vec3 rk2=tri(tRk,vR*.20,bw).rgb;
-            float big=tri(tRk,vR*.0045,bw).g;float hgt=smoothstep(0.,400.,vR.y);gE=vec3(0.);
-            ${spire ? `vec3 col=mix(vec3(.030,.030,.036),vec3(.16,.14,.13),smoothstep(.1,.9,vTip))*(.5+rk*1.8)*(.6+rk2);float ck=tri(tCk,vR*vec3(.03,.012,.03),bw).r;float cr=1.-smoothstep(0.,.10+uSpire*.12,ck);
-              gE+=vec3(1.,.26,.04)*cr*(1.-vTip)*(.5+uHeat*2.+uSpire*9.)+vec3(1.,.22,.03)*uSpire*2.2*(1.-smoothstep(0.,.7,vTip));gK=.38;`
-            : `vec3 sk=texture2D(map,vMapUv).rgb;float lm=dot(sk,vec3(.3,.59,.11));vec3 col=mix(sk,vec3(lm),.45);col=col*col*1.25+col*.06;col*=mix(vec3(.42,.40,.42),vec3(.62,.55,.50),hgt);
-              float shell=smoothstep(.12,.42,big+(.5-lm)*.4+max(-vRn.z,0.)*.28+max(vRn.y,0.)*.16);col=mix(col,(rk*.34+rk2*.12)*vec3(.62,.60,.66),shell*.88);col*=.55+rk2*.95;
-              vec4 c1=tri(tCk,vR*.0052,bw);vec4 c2=tri(tCk,vR*.021+.3,bw);float cr=(1.-smoothstep(.0,.085,c1.r+c2.r*.05));float fine=(1.-smoothstep(0.,.06,c2.r))*.45;
-              float pul=.65+.35*sin(uT*1.7+vR.y*.03+c1.g*6.);float reg=smoothstep(.20,.50,big+shell*.10);float hot=(cr+fine*smoothstep(.35,1.,uHeat))*reg*shell;col*=1.-hot*.9;gE+=mix(vec3(1.,.13,.012),vec3(1.,.55,.14),hot*pul)*hot*pul*(uHeat*9.+.8);gK=1.;`}
-            for(int i=0;i<6;i++){float w=uW[i].w;if(w>.5){float r=distance(vR,uW[i].xyz)/w;if(r<2.){float n=tri(tCk,vR*.05,bw).r;float q=smoothstep(1.,.45,r+n*.35);col=mix(col,vec3(.02,.008,.006),smoothstep(1.7,.8,r));gE+=mix(vec3(1.4,.12,.015),vec3(3.4,1.5,.45),q)*(q*3.2+smoothstep(1.7,.9,r)*(1.-smoothstep(0.,.13,n))*2.)*(.75+.25*sin(uT*9.))*(1.-uClose*(.55+.37*q));}}}
-            float hd=distance(vR,uHit.xyz);gE+=vec3(1.6,.9,.5)*uHit.w*exp(-hd*hd*.004);diffuseColor.rgb=col*(1.-uDead*.55);gE*=1.-uDead;`)
-          .replace('#include <roughnessmap_fragment>', spire ? 'float roughnessFactor=.34+rk.g*.6;' : 'float roughnessFactor=clamp(texture2D(roughnessMap,vRoughnessMapUv).g*.7+shell*.34+rk2.g*.35+.08,.42,1.);')
-          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-            {vec3 na=tri(tRn,vR*.040,bw).xyz*2.-1.;vec3 nb=tri(tRn,vR*.22,bw).xyz*2.-1.;vec2 dn=na.xy*${spire ? '.55' : '(.35+shell*.8)'}+nb.xy*.45;vec3 tx=normalize(cross(normal,vec3(.13,.99,.05)));vec3 ty=cross(normal,tx);normal=normalize(normal+(tx*dn.x+ty*dn.y)*faceDirection);}`)
-          .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance+=gE;{float fr=pow(1.-max(dot(normal,normalize(vViewPosition)),0.),3.);float bnd=.55+.45*sin(vR.y*.12-uT*5.);totalEmissiveRadiance+=vec3(.30,.18,1.)*uWard*pow(fr,1.5)*(.12+.34*bnd);}`);
-      }; m.customProgramCacheKey = () => 'titan' + spire; return m;
-    };
-    this.body.material = mk(false); this.spires.material = mk(true);
+    const n = 512, G = 9, pt = Array.from({ length: G * G }, () => [Math.random(), Math.random(), Math.random()]), d = new Uint16Array(n * n * 4), H = T.DataUtils.toHalfFloat; // half floats: 8 bits show as steps in the bumps
+    for (let y = 0; y < n; y++)for (let x = 0; x < n; x++) { const u = x / n * G, v = y / n * G, i = u | 0, j = v | 0; let a = 9, b = 9, id = 0; for (let q = -1; q < 2; q++)for (let w = -1; w < 2; w++) { const c = pt[((i + q + G) % G) * G + (j + w + G) % G], e = Math.hypot(i + q + c[0] - u, j + w + c[1] - v); if (e < a) { b = a; a = e; id = c[2]; } else if (e < b) b = e; } const o = (y * n + x) * 4; d[o] = H(clamp((b - a) * 1.6)); d[o + 1] = H(id); d[o + 3] = H(1); }
+    const ck = new T.DataTexture(d, n, n, T.RGBAFormat, T.HalfFloatType); ck.wrapS = ck.wrapT = T.RepeatWrapping; ck.magFilter = T.LinearFilter; ck.minFilter = T.LinearMipmapLinearFilter; ck.generateMipmaps = true; ck.anisotropy = 4; ck.needsUpdate = true;
+    this.u = { tCk: U(ck), tRk: U(tex.rock_d), tRn: U(tex.rock_n), uT: U(0), uHeat: U(.35), uWard: U(1), uW: U(Array.from({ length: 6 }, () => new T.Vector4(0, 0, 0, 0))), uHit: U(new T.Vector4()), uSpire: U(0), uDead: U(0), uClose: U(0), uFlare: U(new T.Vector4()) };
+    creases(this.body, this.spires, tex.titan_ao); this.body.material = hide(tex, this.u, false); this.spires.material = hide(tex, this.u, true);
   }
   analyse() {
     // fit hit capsules and surface sites from the skin weights
@@ -74,10 +59,10 @@ export class Titan {
   crystals() {
     // wardstones: clusters of dark-rooted crystal
     const gs = []; const sh = (h, r, t, a) => { const c = new T.CylinderGeometry(r * .72, r, h * .7, 6, 1).translate(0, h * .35, 0), k = new T.ConeGeometry(r * .72, h * .3, 6).translate(0, h * .85, 0); for (const q of [c.toNonIndexed(), k.toNonIndexed()]) gs.push(q.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(t, a, 0, 'YXZ')))); }; sh(30, 5.2, 0, 0); for (let i = 0; i < 7; i++)sh(rnd(12, 22), rnd(2, 3.8), rnd(.4, .95), i * .9 + rnd(.3)); const g = T.mergeGeometries(gs); g.computeVertexNormals();
-    this.nodeGeo = g; this.nodes = Array.from({ length: 5 }, () => { const u = { h: U(0), t: this.u.uT }; const m = new T.MeshStandardMaterial({ color: 0x2a1f66, roughness: .12, metalness: .1, envMapIntensity: 1.6 }); m.onBeforeCompile = s => { Object.assign(s.uniforms, { uH: u.h, uTm: u.t }); s.vertexShader = 'varying vec3 vO;' + '\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;'); s.fragmentShader = 'varying vec3 vO;uniform float uH,uTm;' + '\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', `float fr=pow(1.-max(dot(normal,normalize(vViewPosition)),0.),2.);totalEmissiveRadiance+=vec3(.30,.16,1.)*(.5+1.7*fr+1.3*pow(.5+.5*sin(vO.y*.4-uTm*4.),6.))*1.5+vec3(3.,2.4,3.4)*uH;`); }; const o = new T.Mesh(g, m); o.castShadow = true; o.visible = false; this.g.eng.scene.add(o); return { o, u, hp: 0, max: 1, alive: false, site: null, w: V(), wn: V() }; });
+    this.nodeGeo = g; this.nodes = Array.from({ length: 5 }, () => { const u = { h: U(0), t: this.u.uT, s: U(0) }; const m = new T.MeshStandardMaterial({ color: 0x2a1f66, roughness: .12, metalness: .1, envMapIntensity: 1.6 }); m.onBeforeCompile = s => { Object.assign(s.uniforms, { uH: u.h, uTm: u.t, uSt: u.s }); s.vertexShader = 'varying vec3 vO;' + '\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;'); s.fragmentShader = 'varying vec3 vO;uniform float uH,uTm,uSt;' + '\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', `float fr=pow(1.-max(dot(normal,normalize(vViewPosition)),0.),2.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.012,.012),uSt);totalEmissiveRadiance+=mix(vec3(.30,.16,1.),vec3(.62,.012,.008),uSt)*(.5+1.7*fr+1.3*pow(.5+.5*sin(vO.y*.4-uTm*4.),6.))*1.5+mix(vec3(3.,2.4,3.4),vec3(1.3,.25,.15),uSt)*uH;`); }; const o = new T.Mesh(g, m); o.castShadow = true; o.visible = false; this.g.eng.scene.add(o); return { o, u, hp: 0, max: 1, alive: false, site: null, w: V(), wn: V() }; });
   }
-  reset() { this.pos.set(0, 0, 0); this.yaw = this.root.rotation.y = Math.atan2(this.g.start.x, this.g.start.z); this.vel = 0; this.crouch = 0; this.squat = 0; this.jaw = 0; this.lean = 0; this.twist = 0; this.look = V(); this.ly = this.lp = 0; this.roar = 0; this.atk = null; this.cd = 3; this.last = ''; this.stag = 0; this.bound = 0; this.dead = 0; this.beamA = 0; this.wounds = []; this.round = 0; this.hp = 1700; this.ward = 1; this.u.uWard.value = 1; this.u.uHeat.value = .3; this.u.uDead.value = 0; this.u.uSpire.value = 0; this.jolt = 0; for (const w of this.u.uW.value) w.w = 0; for (const s of ['L', 'R']) { const f = this.foot[s]; f.w.copy(f.home).multiplyScalar(K).applyAxisAngle(Y, this.yaw).add(this.pos); f.t = 1; f.yaw = this.yaw; } this.nodes.forEach(n => { n.alive = false; n.o.visible = false; }); this.pose(0); }
-  raiseWard(r, frac = 1) { this.round = r; this.ward = 1; this.stag = 0; this.bound = 0; this.wounds = []; for (const w of this.u.uW.value) w.w = 0; const ks = ROUNDS[r].nodes.slice(0, Math.max(2, Math.ceil(ROUNDS[r].nodes.length * frac))); this.nodes.forEach((n, i) => { const k = ks[i]; n.alive = !!k; n.o.visible = !!k; if (k) { n.site = this.site[k]; n.max = n.hp = 250 + r * 45; n.grow = 0; } }); }
+  reset() { this.pos.set(0, 0, 0); this.yaw = this.root.rotation.y = Math.atan2(this.g.start.x, this.g.start.z); this.vel = 0; this.crouch = 0; this.squat = 0; this.jaw = 0; this.lean = 0; this.twist = 0; this.look = V(); this.ly = this.lp = 0; this.roar = 0; this.atk = null; this.cd = 3; this.last = ''; this.stag = 0; this.dead = 0; this.beamA = 0; this.wounds = []; this.round = 0; this.hp = 1700; this.ward = 1; this.u.uWard.value = 1; this.u.uHeat.value = .3; this.u.uDead.value = 0; this.u.uSpire.value = 0; this.u.uFlare.value.set(0, 0, 0, 0); this.jolt = 0; for (const w of this.u.uW.value) w.w = 0; for (const s of ['L', 'R']) { const f = this.foot[s]; f.w.copy(f.home).multiplyScalar(K).applyAxisAngle(Y, this.yaw).add(this.pos); f.t = 1; f.yaw = this.yaw; } this.nodes.forEach(n => { n.alive = false; n.o.visible = false; }); this.pose(0); }
+  raiseWard(r, frac = 1) { this.round = r; this.ward = 1; this.stag = 0; this.wounds = []; for (const w of this.u.uW.value) w.w = 0; const ks = ROUNDS[r].nodes.slice(0, Math.max(3, Math.ceil(ROUNDS[r].nodes.length * frac))); this.nodes.forEach((n, i) => { const k = ks[i]; n.alive = !!k; n.o.visible = !!k; if (k) { n.at = k; n.site = this.site[k]; n.max = n.hp = 250 + r * 45; n.grow = 0; } }); armour(this.nodes); }
   // --- kinematics ----------------------------------------------------------
   P(b) { return this.b[b].p; }
   toModel(w, o) { return o.copy(w).sub(this.pos).applyAxisAngle(Y, -this.yaw).divideScalar(K); }
@@ -111,6 +96,9 @@ export class Titan {
   }
   at(bn, rest, o) { const b = this.b[bn]; return this.toWorld(o.copy(rest).sub(b.P).applyQuaternion(b.D).add(b.p), o); }
   // --- queries -------------------------------------------------------------
+  /** Can the claw fly straight from `o` to this wound, with none of the body in between? */
+  skin() { return this.sight ??= new Sight(this.body?.geometry ? this.body : this.mesh); }
+  sees(w, o) { _s1.copy(w.w).addScaledVector(w.wn, SEE); const L = _s1.distanceTo(o); return L < 30 || !this.skin().crosses(o, _s1.lerp(o, 14 / L)); }
   ray(o, d, max) { let t = Infinity; for (const c of this.caps) t = Math.min(t, rayCapsule(o, d, c.wa, c.wb, c.r, Math.min(max, t))); return t; }
   dist(p) { let m = 1e9; for (const c of this.caps) { const d = segDist(p, c.wa, c.wb, _a) - c.r; if (d < m) { m = d; this.cn = this.cn || V(); this.cn.subVectors(p, _a).normalize(); } } return m; }
   /** Bring a patch of skin or spines up to date with the current pose. */
@@ -126,22 +114,25 @@ export class Titan {
     F.n.copy(s.wn); F.on(F.w.copy(s.w)); const n = _fn.set(0, 0, 0); for (let i = 0; i < tri.length; i += 3) { const a = P[tri[i]]; if (a.distanceTo(F.w) > 18) continue; n.add(_fa.subVectors(P[tri[i + 1]], a).cross(_fb.subVectors(P[tri[i + 2]], a))); } if (n.lengthSq() > 0) F.n.copy(n.normalize());
     F.f.copy(Y).addScaledVector(F.n, -F.n.y); if (F.f.length() < .08) F.f.set(-s.wn.x, 0, -s.wn.z).addScaledVector(F.n, F.n.x * s.wn.x + F.n.z * s.wn.z); F.f.normalize().applyAxisAngle(F.n, turn); F.on(F.c.copy(F.w).addScaledVector(F.f, -back)); return F;
   }
+  /** The light he throws on the streets at dusk. */
+  get glow() { return { pos: this.pos, color: [1, .27, .045], heat: (.55 + this.u.uHeat.value * .6) * (1 - this.u.uDead.value) }; }
+  /** The lava flares where the next blow comes from: left arm, right arm, back, mouth. */
+  flare(dt) { const a = this.atk, n = a?.n, F = this.u.uFlare.value, both = n === 'slam' || n === 'pulse', arm = s => both || ((n === 'sweep' || n === 'swat') && a.s === s) ? 1 : 0; F.x = damp(F.x, arm('L'), 3.5, dt); F.y = damp(F.y, arm('R'), 3.5, dt); F.z = damp(F.z, n === 'volley' ? 1 : 0, 3.5, dt); F.w = damp(F.w, n === 'beam' ? 1 : this.roar * .5, 3.5, dt); }
   // --- brain ---------------------------------------------------------------
   update(dt, pl, active) {
     this.time += dt; this.u.uT.value = this.time; this.u.uHit.value.w *= Math.exp(-7 * dt); this.jolt *= Math.exp(-2.5 * dt); this.roar = damp(this.roar, this.roarT > 0 ? 1 : 0, 3.5, dt); this.roarT = Math.max(0, (this.roarT || 0) - dt);
     const stag = this.stag > 0; this.crouch = damp(this.crouch, stag && !this.dying ? 1 : 0, stag ? 2.4 : 1.2, dt); this.u.uWard.value = damp(this.u.uWard.value, this.ward, 5, dt); this.u.uClose.value = damp(this.u.uClose.value, this.g.pl?.attached ? 1 : 0, 6, dt); /* wounds glow less while the mech stands over one */ this.u.uHeat.value = damp(this.u.uHeat.value, .28 + this.round * .28 + (stag ? .35 : 0) + (this.atk ? .2 : 0), 2, dt);
-    if (this.dying) { this.dead = Math.min(1, this.dead + dt * .13); this.u.uDead.value = smooth(.55, 1, this.dead); }
+    this.flare(dt); if (this.dying) { this.dead = Math.min(1, this.dead + dt * .13); this.u.uDead.value = smooth(.55, 1, this.dead); }
     this.toModel(pl, _pm); const d = Math.hypot(_pm.x, _pm.z), ang = Math.atan2(_pm.x, _pm.z);
     // heading and walk
-    const bound = this.bound > 0; if (bound) { this.bound -= dt; if (this.atk) this.cancel(); this.jolt = Math.max(this.jolt, .45); }
-    let turn = 0, sp = 0; if (active && !stag && !bound && !this.dying) { const busy = this.atk && (this.atk.n === 'beam' || (this.atk.n === 'sweep' && this.atk.t > 1.1) || this.atk.n === 'slam'); turn = clamp(ang, -.30, .30) * (busy ? .25 : .55); sp = !busy && Math.abs(ang) < 1 ? (d > 330 ? 30 : d > 210 ? 14 : 0) : 0; const out = Math.hypot(this.pos.x, this.pos.z); if (out > 420) { const hx = Math.sin(this.yaw), hz = Math.cos(this.yaw); if (hx * this.pos.x + hz * this.pos.z > 0) sp = 0; } }
+    let turn = 0, sp = 0; if (active && !stag && !this.dying) { const busy = this.atk && (this.atk.n === 'beam' || (this.atk.n === 'sweep' && this.atk.t > 1.1) || this.atk.n === 'slam'); turn = clamp(ang, -.30, .30) * (busy ? .25 : .55); sp = !busy && Math.abs(ang) < 1 ? (d > 330 ? 30 : d > 210 ? 14 : 0) : 0; const out = Math.hypot(this.pos.x, this.pos.z); if (out > 420) { const hx = Math.sin(this.yaw), hz = Math.cos(this.yaw); if (hx * this.pos.x + hz * this.pos.z > 0) sp = 0; } }
     this.vel = damp(this.vel, sp, .8, dt); this.yaw += turn * dt; this.pos.x += Math.sin(this.yaw) * this.vel * dt; this.pos.z += Math.cos(this.yaw) * this.vel * dt;
     const look = stag || this.dying ? 0 : 1; this.ly = damp(this.ly, clamp(ang, -.9, .9) * look, 2, dt); const hd = this.b.head.p, pitch = -Math.atan2(_pm.y - hd.y, Math.max(60, d)); this.lp = damp(this.lp, clamp(pitch, -.6, .7) * look, 2, dt);
     for (const s of ['L', 'R']) this.step(this.foot[s], this.foot[s === 'L' ? 'R' : 'L'], dt);
     // rest hands
-    for (const s of ['L', 'R']) { const k = s === 'L' ? 1 : -1, h = this.hand[s], o = this.foot[s === 'L' ? 'R' : 'L']; if (stag || this.dying) { h.t.set(k * 120, 42 + Math.sin(this.time * 1.3 + k) * 5, 110); h.k = 2.4; } else if (bound) { h.t.set(k * 138, 92 + Math.sin(this.time * 9 + k) * 5, 78); h.k = 5; } else { h.t.set(k * 172, 146 + Math.sin(this.time * .9 + k) * 6, 48 + o.lift * 1.4 - this.foot[s].lift * 1.1); h.k = 1.7; } h.elT = stag || this.dying || bound ? 1.92 : 2.18 + Math.sin(this.time * .9 + k) * .05 - o.lift * .005; h.curlT = 0; h.gripT = 0; }
-    this.sqT = 0; this.jawT = bound ? .14 + Math.sin(this.time * 13) * .1 : this.dying ? .34 : stag ? .2 + Math.sin(this.time * 1.8) * .05 : Math.sin(this.time * .9) * .035 - .06; this.jawK = 5;
-    let tw = 0, ln = 0; if (stag) { this.stag -= dt; if (this.stag <= 0) this.g.onRecover(); } if (active && !stag && !bound && !this.dying) { if (this.atk) { const r = this.run(dt, pl, d, ang); tw = r[0]; ln = r[1]; } else if ((this.cd -= dt) <= 0) this.choose(d); } else if (this.atk) this.cancel();
+    for (const s of ['L', 'R']) { const k = s === 'L' ? 1 : -1, h = this.hand[s], o = this.foot[s === 'L' ? 'R' : 'L']; if (stag || this.dying) { h.t.set(k * 120, 42 + Math.sin(this.time * 1.3 + k) * 5, 110); h.k = 2.4; } else { h.t.set(k * 172, 146 + Math.sin(this.time * .9 + k) * 6, 48 + o.lift * 1.4 - this.foot[s].lift * 1.1); h.k = 1.7; } h.elT = stag || this.dying ? 1.92 : 2.18 + Math.sin(this.time * .9 + k) * .05 - o.lift * .005; h.curlT = 0; h.gripT = 0; }
+    this.sqT = 0; this.jawT = this.dying ? .34 : stag ? .2 + Math.sin(this.time * 1.8) * .05 : Math.sin(this.time * .9) * .035 - .06; this.jawK = 5;
+    let tw = 0, ln = 0; if (stag) { this.stag -= dt; if (this.stag <= 0) this.g.onRecover(); } if (active && !stag && !this.dying) { if (this.atk) { const r = this.run(dt, pl, d, ang); tw = r[0]; ln = r[1]; } else if ((this.cd -= dt) <= 0) this.choose(d); } else if (this.atk) this.cancel();
     this.twist = damp(this.twist, tw, this.atk?.fast ? 7 : 2.2, dt); this.lean = damp(this.lean, ln, this.atk?.fast ? 8 : 2.4, dt);
     for (const s of ['L', 'R']) { const h = this.hand[s]; dampV(h.p, h.t, h.k, dt); h.curl = damp(h.curl || 0, h.curlT, 4, dt); h.grip = damp(h.grip || 0, h.gripT, 5, dt); h.el = damp(h.el, h.elT, this.atk?.fast ? 12 : 4, dt); }
     this.squat = damp(this.squat, this.sqT, this.atk?.fast && this.sqT ? 11 : 2.2, dt); this.jaw = damp(this.jaw, Math.max(this.jawT, this.roar > .05 && this.jawK < 9 ? this.roar * .5 : -1), this.jawK, dt);

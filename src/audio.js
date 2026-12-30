@@ -4,7 +4,7 @@ export class Audio {
   constructor(cam) { this.cam = cam; this.vol = +(localStorage.mp_vol ?? .8); this.last = {}; }
   start() {
     if (this.c) { this.c.resume(); return; } const c = this.c = new (window.AudioContext || window.webkitAudioContext)(); const n = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = n.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.nz = n; const br = this.br = c.createBuffer(1, c.sampleRate * 4, c.sampleRate), e = br.getChannelData(0); for (let i = 0; i < e.length; i++) { b = (b + .02 * (Math.random() * 2 - 1)) / 1.02; e[i] = b * 3.5; }
-    for (const [k, f] of [['arm', 'arm-hit'], ['cut', 'sword-hit']]) fetch(`assets/audio/${f}.m4a`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(b => c.decodeAudioData(b)).then(b => { this[k] = b; }).catch(e => console.warn('sound', f, e));
+    for (const [k, f] of [['arm', 'arm-hit'], ['cut', 'sword-hit'], ['siren', 'alarm']]) fetch(`assets/audio/${f}.m4a`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(b => c.decodeAudioData(b)).then(b => { this[k] = b; }).catch(e => console.warn('sound', f, e));
     this.master = c.createGain(); this.master.gain.value = this.vol; const k = c.createDynamicsCompressor(); k.threshold.value = -13; k.ratio.value = 3.5; k.attack.value = .022; k.release.value = .2; const lim = c.createDynamicsCompressor(); lim.threshold.value = -4; lim.knee.value = 2; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .09; this.master.connect(k).connect(lim).connect(c.destination);
     this.bed = c.createGain(); this.bed.connect(this.master); // music, wind, engine and rotors: `duck` pulls these down under a heavy blow
     const ir = c.createBuffer(2, c.sampleRate * 3.2, c.sampleRate); for (let q = 0; q < 2; q++) { const a = ir.getChannelData(q); for (let i = 0; i < a.length; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / a.length) ** 3.2; } this.rv = c.createConvolver(); this.rv.buffer = ir; const rg = c.createGain(); rg.gain.value = .32; this.rv.connect(rg).connect(this.master);
@@ -34,6 +34,11 @@ export class Audio {
     this.tone(52, .9 + n * .05, .55, 'sine', t0, 200, undefined, .01, 30); this.noise(1.3 + n * .05, .8, 420, 60, 'lowpass', .7, .5, this.br, .03);
   }
   /** A cannon shell striking the titan: a heavy thud in stone and flesh with a crack on top, or, on the ward, a dull thump with a burst of static. Never the same twice, as it repeats ten times a second. */
+  /** Two whoops of the siren (0.64 s), cut from the middle of the clip. The game asks again for as long as the armour is low. */
+  alarm() { if (!this.c || !this.siren) return; const c = this.c, t = c.currentTime, s = c.createBufferSource(), g = c.createGain(), v = .3; s.buffer = this.siren; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.setValueAtTime(v, t + .63); g.gain.linearRampToValueAtTime(0, t + .65); s.connect(g).connect(this.master); s.start(t, .32, .66); }
+  /** Repair crate: a clamp locking on, then a rising hiss. */
+  repair() { if (!this.c) return; const t = this.c.currentTime; this.thud(.7, 44, .3); this.noise(.12, .6, 1500, 200, 'lowpass', .9, .2); this.noise(.7, .5, 320, 3200, 'bandpass', 1.1, .4, this.nz, .12, t + .08); this.tone(98, .8, .3, 'sawtooth', t + .08, 700, this.rv, .15, 196); }
+  geiger() { if (!this.c || !this.ok('gg', 25)) return; this.noise(.014, .16 + Math.random() * .12, 3800, 2200, 'bandpass', 1.6, 0, this.nz, .001); }
   hit(ward) {
     if (!this.ok('h', 55)) return; const R = (x, y) => x + Math.random() * (y - x), r = R(.8, 1.2), a = R(.75, 1);
     if (ward) { this.thud(.42 * a, 40 * r, .26); this.noise(.24, .8 * a, 800 * r, 160, 'lowpass', 1.1, .3, this.br, .002); this.noise(.07, .1 * a, 2600 * r, 900, 'bandpass', .7, .25); return; }
@@ -66,7 +71,6 @@ export class Audio {
   clank() { if (!this.c) return; for (const f of [146, 233, 412, 688]) this.tone(f, .55, .09, 'triangle', undefined, 2600, this.rv); this.thud(.75, 40, .32); this.noise(.16, .7, 1700, 160); this.noise(.4, .7, 600, 80, 'lowpass', .8, .3, this.br, .002); }
   nos() { if (!this.ok('nos', 120)) return; this.noise(.9, .7, 220, 2400, 'bandpass', .7, .5, this.nz, .03); this.tone(48, .8, .55, 'sawtooth', undefined, 420, undefined, .01, 120); this.thud(.8, 34, .5); this.noise(1, 1, 600, 90, 'lowpass', .8, .3, this.br, .01); }
   broadside() { if (!this.ok('bs', 40)) return; const r = .9 + Math.random() * .2; this.noise(.8, 1.7, 1100 * r, 55, 'lowpass', .8, .6, this.br); this.noise(.1, .5, 3000 * r, 400); this.thud(.8, 30 * r, .4); this.duck(.55, .2); }
-  chains() { if (!this.c) return; for (let i = 0; i < 10; i++) setTimeout(() => { for (const f of [310, 540, 905]) this.tone(f * (1 + Math.random() * .3), .22, .05, 'triangle', undefined, 5000, this.rv); this.noise(.07, .22, 3400, 700); }, i * 45); this.slam(null); }
   mirror() { if (!this.c) return; for (const [f, d] of [[392, 0], [588, .05], [784, .1]]) this.tone(f, 1.1, .08, 'triangle', this.c.currentTime + d, 5000, this.rv, .03); this.noise(.6, .2, 900, 5000, 'bandpass', 2, .5); }
   reflect() { if (!this.ok('rf', 50)) return; this.tone(1200, .3, .1, 'triangle', undefined, 7000, this.rv, .002, 2300); this.noise(.12, .3, 5000, 1200, 'bandpass', 2, .4); }
   deny() { if (this.ok('dn', 150)) this.tone(170, .14, .1, 'square', undefined, 700, undefined, .002, 120); }

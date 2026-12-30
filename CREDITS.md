@@ -18,15 +18,20 @@ The titan is a heavily modified version of the first entry. The last is the army
 - Office Building by Abraham Ballesteros (royalty free), asset id 95217e58-76a2-43cf-b2b6-88cab184862a
 - Chinhook CH-47 military helicopter by 3DAssets Kit (royalty free), asset id a08202f6-dadb-4e8c-95ca-107225bfa575
 
+## Second boss: Sketchfab, CC BY 4.0
+This work is based on "Space cephalopod" (https://sketchfab.com/3d-models/space-cephalopod-ae8fefbd633c429998eb3c15ffeb8d4d) by XennaDemonorph (https://sketchfab.com/demonorph) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+Changes: tentacles straightened, lengthened, copied and given bones; surface smoothed.
+
 ## Sky and surface scans: Poly Haven (polyhaven.com), CC0
 belfast_sunset_puresky, asphalt_02, rock_face_03, concrete_debris, concrete_wall_006
 
 ## Sound: Mixkit (mixkit.co)
 Arm hit (`assets/audio/arm-hit.m4a`) mixes "Explosion hit" (1704) and "Body impact falling into the sand" (2498)
 Cutlass hit (`assets/audio/sword-hit.m4a`) is "Sword cutting flesh" (2788), trimmed
+Low armour alarm (`assets/audio/alarm.m4a`) is "Alert alarm" (1005), sped up
 
 ## Fonts: SIL Open Font License
-Pirata One, Chakra Petch
+Orbitron, Oxanium
 
 ## Code: MIT
 three.js r188 (bundled in lib/three.js), meshoptimizer decoder

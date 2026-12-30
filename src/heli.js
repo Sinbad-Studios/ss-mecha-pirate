@@ -34,7 +34,7 @@ function paint() {
     x.save(); x.beginPath(); x.rect(side * w, 0, w, h); x.clip(); const X = z => side ? w + (z - Z0) * m : (Z1 - z) * m, Yc = y => (Y1 - y) * mv, poly = (col, ...p) => { x.fillStyle = col; x.beginPath(); p.forEach(([z, y], i) => x[i ? 'lineTo' : 'moveTo'](X(z), Yc(y))); x.fill(); };
     x.fillStyle = '#e4e6e8'; x.fillRect(side * w, 0, w, h); poly('#b3121b', [3.1, -.3], [1.2, -.36], [-2.4, .16], [-7.4, .5], [-7.4, .9], [-2.2, .5], [-7.4, -1.1], [3.1, -1.1]); poly('#e4e6e8', [3.1, -.72], [.8, -.8], [-1.6, -.72], [-2.6, -1.1], [3.1, -1.1]); poly('#15233f', [3.1, -.36], [1.1, -.43], [-2.3, .07], [-7.4, .44], [-7.4, .5], [-2.4, .16], [1.2, -.36], [3.1, -.3]);
     const glass = '#0b1118'; poly(glass, [2.95, -.2], [2.5, .32], [1.75, .86], [1.28, .9], [1.28, -.16]); poly(glass, [1.16, -.14], [1.16, .82], [.2, .82], [.2, -.06]); poly(glass, [.08, -.04], [.08, .82], [-.85, .74], [-.85, .1]); poly('#3d4650', [-.1, 1.02], [-.1, 1.34], [-.7, 1.34], [-.7, 1.02]);
-    x.fillStyle = '#15233f'; x.textAlign = 'center'; x.textBaseline = 'middle'; const say = (s, z, y, px, col) => { x.save(); x.translate(X(z), Yc(y)); x.scale(m / mv, 1); x.fillStyle = col; x.font = `700 ${px * mv}px "Chakra Petch"`; x.fillText(s, 0, 0); x.restore(); }; say('ISLAND NEWS', .1, -.53, .34, '#fff'); say('LIVE', -1.5, .5, .34, '#b3121b');
+    x.fillStyle = '#15233f'; x.textAlign = 'center'; x.textBaseline = 'middle'; const say = (s, z, y, px, col) => { x.save(); x.translate(X(z), Yc(y)); x.scale(m / mv, 1); x.fillStyle = col; x.font = `700 ${px * mv}px "Oxanium"`; x.fillText(s, 0, 0); x.restore(); }; say('ISLAND NEWS', .1, -.53, .34, '#fff'); say('LIVE', -1.5, .5, .34, '#b3121b');
     x.restore();
   }
   x.fillStyle = '#101317'; x.fillRect(0, h * .94, c.width * .06, h * .06); x.fillStyle = '#b3121b'; x.fillRect(c.width * .06, h * .94, c.width * .08, h * .06); // swatches for DARK and RED
@@ -87,7 +87,7 @@ export class Helis {
   }
   /** Anything caught by a swinging arm or the beam goes down. */
   hazard(h, g) {
-    const t = g.titan, a = t.atk; if (h.dodge > 0) return; const s = h.army ? 22 : 15; if (t.beamA > .5 && t.be && segDist(h.p, t.mouth(), t.be, a_) < 22 + s) return this.kill(h, g, c_.set(0, 0, 0));
+    const t = g.titan, a = t.atk; if (h.dodge > 0) return; const s = h.army ? 22 : 15; if (t.strikes) { const v = t.strikes(h.p, s); if (v) this.kill(h, g, v); return; } if (t.beamA > .5 && t.be && segDist(h.p, t.mouth(), t.be, a_) < 22 + s) return this.kill(h, g, c_.set(0, 0, 0));
     if (a?.fast && /swat|sweep|slam/.test(a.n)) for (const c of t.caps) if (/arm|hand/.test(c.a) && (a.n === 'slam' || c.a.endsWith(a.s)) && segDist(h.p, c.wa, c.wb, a_) < c.r + s) return this.kill(h, g, t.hand[c.a.slice(-1)].v);
   }
   update(dt, g) {

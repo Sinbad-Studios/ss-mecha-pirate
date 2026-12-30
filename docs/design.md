@@ -1,6 +1,6 @@
 # Mecha Pirate: design
 
-One polished boss fight in a browser. You fly an 18 m pirate mech, the *Black Marlin*,
+Two boss fights, back to back, in a browser. You fly an 18 m pirate mech, the *Black Marlin*,
 against GRAVEMAW, an 800 m titan walking through an island city at sunset (1:44 scale; `K` in `src/util.js`).
 
 ## Fight
@@ -8,7 +8,7 @@ Three rounds. Each round has two stages:
 
 1. **Ranged: break the ward.** The titan is shielded by glowing critical points. Fly, dodge,
    and shoot them with the autocannon and lock-on missiles. Each one destroyed drains the
-   ward; when all are gone the ward collapses and the titan staggers.
+   ward; when all are gone the ward collapses and the titan is down for 16 s, plus 2.8 s for each wound closed (`WOUND` in `src/main.js`).
 2. **Close-up: cut the core.** Wounds open on its body for a limited time. Grapple on and slash for
    heavy damage. The titan shakes and pulses to throw you off.
 
@@ -17,6 +17,15 @@ again with more points and new attacks. The last cut happens at the chest core.
 
 Titan attacks: arm sweep, ground slam with shockwave, homing magma volley, mouth beam, body pulse.
 Every attack has a readable wind-up. Buildings in its way collapse.
+
+## Second boss: DREADTIDE
+When Gravemaw dies, a giant cephalopod drags the body under and rises through the same crater. Armour is refilled. `src/kraken.js`; tuning in `ROUNDS`, `RAYS` and `GRAB`.
+- **Ranged:** the wardstones sit on its tentacles. Breaking one severs that tentacle. When all are gone the head drops and wounds open, cut in the same stance as on Gravemaw. Tentacles grow back when the ward returns.
+- **Slam and sweep:** from any side, including the tentacles behind it. The HUD lights up the striking tentacle, points an arc at it, rings where a slam lands and shows which way a sweep travels (`threats` in `src/kraken.js`).
+- **Beams:** 3, 4, then 5 raised tentacles each fire a thin beam that chases the mech at its normal flying speed. A dodge roll makes them all lose track for 0.7 s; a boost outruns them. Weaker than Gravemaw's; their total damage per second is capped.
+- **Grab (from round 2):** a tentacle chases the mech. Boost away, or mash roll or boost to break free.
+- **Ink (from round 2):** a huge cloud sprayed where the mech is heading. It hangs there about 8 s; inside it the view is almost black. Tuning: `INK`.
+- `?boss=2` starts at this fight. The model loads in the background a few seconds after the start.
 
 ## Island
 The city fills an island, new on every page load and kept for retries. All tuning is in `PLAN` in `src/layout.js`.
@@ -34,12 +43,35 @@ Static site, Three.js vendored, ES modules, no build step. Models and textures a
 scripts in `tools/blender` (Blender 5.2, headless) with CC0 Poly Haven scans as source material.
 Target 60 fps at 1080p on a recent laptop; quality scales down automatically.
 
+**Mech metal** (`src/metal.js`): the baked maps say what each part is made of; the shader turns that into bare polished steel,
+clear-coated pearl paint, gunmetal, candy red or gold, with brushed grain, smudges and slightly uneven plates. Small white trim and
+45% of the large white plates are bare steel, the same on the left and right. At load the city and sky are photographed once for the metal to
+reflect, with soft light panels seen only in the reflections. Phones skip the clear coat. Tuning: `METAL`.
+
+**Gravemaw's skin** (`src/hide.js`): cracked basalt on the back, shoulders, chest, brow, forearms and shins; wet hide on the throat, belly and
+joints; volcanic glass spikes that reflect the city. Folds are darkened from a measured map (`assets/titan_ao.bin`). Orange lava fills
+the cracks and gets hotter each round. It flares where the next blow comes from: the striking arm, the back before a volley, the mouth before the beam.
+Orange is his; purple always means the ward. A cool edge light lifts his shadowed side. Tuning: `HIDE`.
+
+**Sinking sun** (`src/dusk.js`): golden hour in round 1, a low red sun in round 2, dusk in round 3 and for all of Dreadtide. One number, 0 to 1,
+drives the sun, sky, haze, shadows, reflections, exposure and how many windows are lit; the sky glides to each new stage. At dusk the boss lights
+the streets: Gravemaw orange, Dreadtide blue-green. A retry jumps to that round's time. Tuning: `DUSK`, `LOOK`.
+
 ## Abilities
 - **Nitrous (Space):** tap for a kick, hold to burn at triple speed. Refills over time. Tuning: `NOS` in `src/main.js`.
-- **1 Broadside:** 12 explosive shells. **2 Chain Bind:** cancels the attack and holds the titan 5 s; during a stagger it adds 4 s instead.
-  **3 Mirror Tide:** 2.8 s shield that blocks damage and sends magma back.
+- **1 Broadside:** 12 explosive shells.
+  **2 Mirror Tide:** 2.8 s shield that blocks damage and sends magma back.
 - Cooldowns and numbers: `ABIL` in `src/abilities.js`.
+- **Wounds:** Dreadtide always has one on its underside (`wUnder`), in every round. Gravemaw's are on the chest, shoulders and back. Tuning: `WOUNDS` in `src/main.js`.
 - **Cutting stance:** at a wound the mech plants both feet on the titan's skin, whichever way that skin faces (sideways on the chest, upside down under the shoulders), legs spread wide. The cannon stows on its back and both hands swing the sword: two side cuts, then an overhead. The camera moves to the side to show it, and the wound glow dims while the mech stands on it.
 - **Grapple range:** 350 m to a wound or a helicopter, 300 m to a building; fired past that, the claw reaches the end of its chain and snaps back. A hooked helicopter and the mech haul each other in, meet halfway, and it is let go unharmed. Tuning: `GRAPPLE` in `src/main.js`.
+- **Mixing it up:** every phase has 2 or 3 purple wardstones for guns and 1 red one for the sword (2 + 1, then 3 + 1).
+- **Red wardstone:** guns, missiles and Broadside do nothing to it. Two cuts break it. The claw hooks it from up to 450 m and the mech hangs on beside it to cut; roll, boost or grapple lets go, and a hard hit knocks it off. It can still be cut while flying past within 42 m; near it the fire button cuts. Tuning: `RED`.
+- **Radioactive ward (switched off for now: `RAD.on` in `src/main.js`, or add `?aura` to the address to try it):** while the ward is up, being within 30 m of the boss does 3 damage a second, climbing to 17 after 5 s. The dose takes 18 s to wear off, so each visit in a row costs more. A TOO CLOSE warning shows while it burns. Tuning: `RAD`.
+- **Repair crates:** 3 lie in the streets, spread round the island, each giving back 25 armour. A fresh set lands every round and on a retry. A crate stays put if the armour is already full. Tuning: `PACK` in `src/health.js`.
+- **Critical armour:** under 20, a siren sounds and the screen edge pulses red.
+- **Grapple cooldown:** 2 s after the chain comes off (1 s in god mode), only while the ward is up. None while wounds are open. `GRAPPLE.cool`.
+- **Hooking the boss (experiment):** while the ward is up the claw bites any spot on the boss within 450 m and stays in it as the limb moves. It pulls at up to 420 m/s without using boost; steering bends the path. On arrival the mech springs off the skin, and it keeps most of its speed for about a second, also when let go early. Tuning: `SWING`.
+- **Line of sight:** the claw flies a straight line from the mech, so the boss's body, its tentacles and buildings block it (`src/sight.js`, exact against the skinned mesh). A blocked wound shows red with BLOCKED.
 - **Ward blast:** when the last wardstone breaks, a purple blast sweeps outwards and burns up every rock in the air.
 - **Cannon range:** full damage inside 400 m, falling to 40% at 800 m, nothing beyond. Tuning: `GUN` in `src/main.js`.

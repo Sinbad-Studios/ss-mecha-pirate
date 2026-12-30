@@ -2,6 +2,7 @@
 import * as T from '../lib/three.js';
 import { V, clamp, lerp, damp, smooth, rnd } from './util.js';
 import { Ragdoll } from './ragdoll.js';
+import { metal, surroundings } from './metal.js';
 const U = v => ({ value: v });
 const JETS = [['pack', .72, 2.75, 11.4, .12, .45, -.9, .82], ['pack', -.72, 2.75, 11.4, -.12, .45, -.9, .82], ['pack', 1.78, 2.35, 12.1, .18, .35, -.92, .56], ['pack', -1.78, 2.35, 12.1, -.18, .35, -.92, .56], ['shinL', 1.68, 1, 2.9, 0, .75, -.65, .44], ['shinR', -1.68, 1, 2.9, 0, .75, -.65, .44], ['wingL', 3.2, 3.2, 13, .35, .55, -.76, .5], ['wingR', -3.2, 3.2, 13, -.35, .55, -.76, .5]];
 const b2g = (x, y, z) => V(x, z, -y);
@@ -9,9 +10,8 @@ export class Mech {
   constructor(eng, fx, gltf, tex) {
     this.eng = eng; this.fx = fx; this.root = new T.Group(); this.body = new T.Group(); this.root.add(this.body); eng.scene.add(this.root); this.n = {}; this.rest = {};
     for (const k of ['mech_d', 'mech_n', 'mech_orm', 'mech_e']) tex[k].anisotropy = 8;
-    const m = this.mat = new T.MeshStandardMaterial({ map: tex.mech_d, normalMap: tex.mech_n, aoMap: tex.mech_orm, roughnessMap: tex.mech_orm, metalnessMap: tex.mech_orm, roughness: 1, metalness: 1, emissive: 0xffffff, emissiveMap: tex.mech_d, emissiveIntensity: 5, envMapIntensity: 1.25 });
-    this.u = { uB: U(0), uEm: U(tex.mech_e) }; m.onBeforeCompile = s => { Object.assign(s.uniforms, this.u); s.fragmentShader = 'uniform sampler2D uEm;uniform float uB;' + '\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance*=texture2D(emissiveMap,vEmissiveMapUv).rgb*texture2D(uEm,vEmissiveMapUv).r;totalEmissiveRadiance+=diffuseColor.rgb*uB;'); };
-    gltf.scene.updateMatrixWorld(true); const wp = {}; const os = []; gltf.scene.traverse(o => { if (o.isMesh) os.push(o); }); for (const o of os) { o.material = m; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.n[o.name] = o; wp[o.name] = o.getWorldPosition(V()); this.rest[o.name] = o.position.clone(); }
+    this.u = { uB: U(0), uEm: U(tex.mech_e) };
+    gltf.scene.updateMatrixWorld(true); const wp = {}; const os = []; gltf.scene.traverse(o => { if (o.isMesh) os.push(o); }); const m = this.mat = metal(tex, os, this.u); for (const o of os) { o.material = m; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.n[o.name] = o; wp[o.name] = o.getWorldPosition(V()); this.rest[o.name] = o.position.clone(); }
     this.body.add(gltf.scene); gltf.scene.position.y = -9.5; this.q = {};
     // the model carries the twin cannon on its back; hold it on the left fist, barrels in line with the forearm
     this.stow = this.rest.cannon.clone(); this.n.handL.add(this.n.cannon); this.n.cannon.position.copy(this.rest.cannon.set(0, -.9, .8)); this.n.cannon.rotation.set(Math.PI / 2, 0, 0); this.gunT = 0; this.gun = 0; this.rackT = 0; this.rack = 0; this.rackK = 0; this.jolt = V(); this.joltV = V();
@@ -23,6 +23,8 @@ export class Mech {
     // blade trail
     this.trN = 56; const tg = new T.BufferGeometry(); this.tp = new Float32Array(this.trN * 6); this.ta = new Float32Array(this.trN * 2); tg.setAttribute('position', new T.BufferAttribute(this.tp, 3)); tg.setAttribute('al', new T.BufferAttribute(this.ta, 1)); const ix = []; for (let i = 0; i < this.trN - 1; i++)ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); tg.setIndex(ix); this.trail = new T.Mesh(tg, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, vertexShader: `attribute float al;varying float a;void main(){a=al;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, fragmentShader: `varying float a;void main(){gl_FragColor=vec4(vec3(.16,1.7,1.45)*a*a*a*.9,1.);}` })); this.trail.frustumCulled = false; eng.scene.add(this.trail); this.hist = [];
   }
+  /** Take the reflections from `at`; call once the city stands. */
+  reflect(at, others) { this.mat.envMap = this.chain.material.envMap = surroundings(this.eng, at, [this.root, ...this.cloths.map(c => c.m), ...others]); this.mat.needsUpdate = true; }
   cloth(side) {
     const W = 7, H = 11, g = new T.PlaneGeometry(1, 1, W - 1, H - 1), c = { W, H, side, p: [], o: [], g, first: true }; for (let i = 0; i < W * H; i++) { c.p.push(V()); c.o.push(V()); }
     const m = new T.MeshStandardMaterial({ color: 0x5a0a0c, roughness: .88, side: T.DoubleSide, alphaTest: .5 }); m.onBeforeCompile = s => { s.vertexShader = 'varying vec2 vC;' + '\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvC=uv;'); s.fragmentShader = `varying vec2 vC;float hh(float x){return fract(sin(x*91.7)*4373.);}` + '\n' + s.fragmentShader.replace('#include <map_fragment>', `float x=vC.x*13.;float e=mix(hh(floor(x)),hh(floor(x)+1.),fract(x))*.2+.05*sin(vC.x*70.);if(vC.y<e)discard;float wv=.86+.14*sin(vC.x*420.)*sin(vC.y*620.);diffuseColor.rgb*=wv*(.65+.5*vC.y);if(vC.x<.045||vC.x>.955)diffuseColor.rgb=vec3(.42,.26,.07);`); }; c.m = new T.Mesh(g, m); c.m.frustumCulled = false; c.m.castShadow = c.m.receiveShadow = true; this.eng.scene.add(c.m); return c;
